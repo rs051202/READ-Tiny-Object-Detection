@@ -39,12 +39,10 @@ def fuse_conv_and_bn(conv, bn):
         .to(conv.weight.device)
     ) 
   
-    # Prepare filters  
     w_conv = conv.weight.view(conv.out_channels, -1)
     w_bn = torch.diag(bn.weight.div(torch.sqrt(bn.eps + bn.running_var)))
     fusedconv.weight.copy_(torch.mm(w_bn, w_conv).view(fusedconv.weight.shape))
    
-    # Prepare spatial bias
     b_conv = torch.zeros(conv.weight.shape[0], device=conv.weight.device) if conv.bias is None else conv.bias
     b_bn = bn.bias - bn.weight.mul(bn.running_mean).div(torch.sqrt(bn.running_var + bn.eps))
     fusedconv.bias.copy_(torch.mm(w_bn, b_conv.reshape(-1, 1)).reshape(-1) + b_bn)
@@ -60,31 +58,27 @@ def model_fuse_test(model):
     return model 
 
 def get_param_by_string(model, param_str):
-    # 分割字符串，按 '.' 进行分割，得到各个层次
     keys = param_str.split('.')    
  
-    # 从模型开始，逐步获取每一层
     param = model  
-    for key in keys:  # 逐层访问，直到最后一层
-        if key.isdigit():  # 如果是数字，说明是一个列表的索引  
-            key = int(key)  # 将字符串转换为整数索引
+    for key in keys:
+        if key.isdigit():
+            key = int(key)
             param = param[key]
         else:
-            param = getattr(param, key)  # 动态访问属性  
+            param = getattr(param, key)
 
     return param
 
 def is_parallel(model):
-    """Returns True if model is of type DP or DDP."""
     return isinstance(model, (nn.parallel.DataParallel, nn.parallel.DistributedDataParallel))
   
 def de_parallel(model):
-    """De-parallelize a model: returns single-GPU model if model is of type DP or DDP."""
     return model.module if is_parallel(model) else model
 
 class FeatureExtractor: 
     def __init__(self, is_Ultralytics):
-        self.features = OrderedDict()  # 使用有序字典
+        self.features = OrderedDict()
         self.hooks = []     
         self.is_Ultralytics = is_Ultralytics
     
@@ -94,10 +88,6 @@ class FeatureExtractor:
         return hook
     
     def register_hooks(self, model, layer_names):
-        """    
-        按指定顺序注册hooks
-        layer_names: 层名称列表，如 ['layer1', 'layer2', 'layer3']
-        """
         self.layer_names = layer_names
         model = de_parallel(model) 
         for name in layer_names:     
@@ -110,7 +100,6 @@ class FeatureExtractor:
             self.hooks.append(hook)
     
     def get_features_in_order(self):     
-        """按指定顺序返回特征"""    
         return [self.features[name] for name in self.layer_names if name in self.features]   
    
     def clear_features(self):

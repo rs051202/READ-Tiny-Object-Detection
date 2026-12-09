@@ -1,3 +1,4 @@
+# Modified for the READ release.
 
 train_dataloader:
   dataset:
@@ -14,17 +15,17 @@ train_dataloader:
         - {type: ConvertBoxes, fmt: 'cxcywh', normalize: True}
       policy:
         name: stop_epoch
-        epoch: 72 # epoch in [71, ~) stop `ops`
+        epoch: 72
         ops: ['RandomPhotometricDistort', 'RandomZoomOut', 'RandomIoUCrop']
 
   collate_fn:
     type: BatchImageCollateFunction
     base_size: 640
     base_size_repeat: 3
-    stop_epoch: 72 # epoch in [72, ~) stop `multiscales`
+    stop_epoch: 72
 
   shuffle: True
-  total_batch_size: 32 # total batch size equals to 32 (4 * 8)
+  total_batch_size: 32
   num_workers: 4
 
 

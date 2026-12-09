@@ -1,8 +1,6 @@
 __include__:
   - visdrone_sfp_a5_sera.yml
 
-# Pairwise ablation: DEIM-M baseline + SERA + full GEAR, without RCER.
-# Keep the complete, validated SERA-only encoder configuration from the include.
 output_dir: ./outputs/visdrone_baseline_sera_gear_fixed_20260804
 
 DEIM:

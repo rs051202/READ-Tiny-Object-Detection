@@ -40,17 +40,17 @@ void rleEncode( RLE *R, const byte *M, siz h, siz w, siz n ) {
   free(cnts);
 }
 
-// Decodes n different RLEs that have the same width and height. Write results to M.
-// Returns whether the decoding succeeds or not.
+
+
 byte rleDecode( const RLE *R, byte *M, siz n ) {
-  // Safeguards for memory boundary
+
   siz s=R[0].h*R[0].w*n;
   siz c=0;
   siz i, j, k; for( i=0; i<n; i++ ) {
     byte v=0; for( j=0; j<R[i].m; j++ ) {
       for( k=0; k<R[i].cnts[j]; k++ ) {
         if ( c >= s ) {
-          // Memory boundary would be crossed, wrong RLE
+
           return 0;
         }
         c++;
@@ -131,7 +131,7 @@ void bbIou( BB dt, BB gt, siz m, siz n, byte *iscrowd, double *o ) {
 #ifdef USE_FAST_CAL
       double w_min = fmin(D[2]+D[0],G[2]+G[0]);
       double w_max = fmax(D[0],G[0]);
-      w = w_min - w_max; 
+      w = w_min - w_max;
       if(w<=0) {
         continue;
       }
@@ -141,8 +141,8 @@ void bbIou( BB dt, BB gt, siz m, siz n, byte *iscrowd, double *o ) {
       if(h<=0) {
         continue;
       }
-      i = w * h; 
-      u = crowd ? da : da + ga - i; 
+      i = w * h;
+      u = crowd ? da : da + ga - i;
       o[g * m + d]= i / u;
 #else
       double w_1 = D[2]+D[0];
@@ -179,21 +179,21 @@ void rleToBbox( const RLE *R, BB bb, siz n ) {
     m=((siz)(m/2))*2; xs=w; ys=h; xe=ye=0; cc=0;
     if(m==0) { bb[4*i+0]=bb[4*i+1]=bb[4*i+2]=bb[4*i+3]=0; continue; }
     for( j=0; j<m; j++ ) {
-      uint start = cc;   // start of current segment
-      cc+=R[i].cnts[j];  // start of next segment
-      if (j % 2 == 0) continue; // skip background segment
-      if (R[i].cnts[j] == 0) continue; // skip zero-length foreground segment
+      uint start = cc;
+      cc+=R[i].cnts[j];
+      if (j % 2 == 0) continue;
+      if (R[i].cnts[j] == 0) continue;
       uint y_start = start % h, x_start = (start - y_start) / h;
       uint y_end = (cc - 1) % h, x_end = (cc - 1 - y_end) / h;
 
-      // x_start <= x_end must be true
+
       xs = umin(xs, x_start);
       xe = umax(xe, x_end);
 
       if (x_start < x_end) {
-        ys = 0; ye = h - 1;    // foreground segment goes across columns
+        ys = 0; ye = h - 1;
       } else {
-        // if x_start == x_end, then y_start <= y_end must be true
+
         ys = umin(ys, y_start);
         ye = umax(ye, y_end);
       }
@@ -217,7 +217,7 @@ int uintCompare(const void *a, const void *b) {
 }
 
 void rleFrPoly( RLE *R, const double *xy, siz k, siz h, siz w ) {
-  /* upsample and get discrete points densely along entire boundary */
+
   siz j, m=0; double scale=5; int *x, *y, *u, *v; uint *a, *b;
   x=malloc(sizeof(int)*(k+1)); y=malloc(sizeof(int)*(k+1));
   for(j=0; j<k; j++) x[j]=(int)(scale*xy[j*2+0]+.5);
@@ -238,7 +238,7 @@ void rleFrPoly( RLE *R, const double *xy, siz k, siz h, siz w ) {
       t=flip?dy-d:d; v[m]=t+ys; u[m]=(int)(xs+s*t+.5); m++;
     }
   }
-  /* get points along y-boundary and downsample */
+
   free(x); free(y); k=m; m=0; double xd, yd;
   x=malloc(sizeof(int)*k); y=malloc(sizeof(int)*k);
   for( j=1; j<k; j++ ) if(u[j]!=u[j-1]) {
@@ -248,7 +248,7 @@ void rleFrPoly( RLE *R, const double *xy, siz k, siz h, siz w ) {
     if(yd<0) yd=0; else if(yd>h) yd=h; yd=ceil(yd);
     x[m]=(int) xd; y[m]=(int) yd; m++;
   }
-  /* compute rle encoding given y-boundary points */
+
   k=m; a=malloc(sizeof(uint)*(k+1));
   for( j=0; j<k; j++ ) a[j]=(uint)(x[j]*(int)(h)+y[j]);
   a[k++]=(uint)(h*w); free(u); free(v); free(x); free(y);
@@ -261,7 +261,7 @@ void rleFrPoly( RLE *R, const double *xy, siz k, siz h, siz w ) {
 }
 
 char* rleToString( const RLE *R ) {
-  /* Similar to LEB128 but using 6 bits/char and ascii chars 48-111. */
+
   siz i, m=R->m, p=0; long x; int more;
   char *s=malloc(sizeof(char)*m*6);
   for( i=0; i<m; i++ ) {

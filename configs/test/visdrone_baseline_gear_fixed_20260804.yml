@@ -1,15 +1,12 @@
 __include__:
   - visdrone_baseline.yml
 
-# Pairwise ablation: DEIM-M baseline + full GEAR only.
-# SERA, RCER/CFPE and all other encoder-side innovations are disabled.
 output_dir: ./outputs/visdrone_baseline_gear_fixed_20260804
 
 DEIM:
   encoder: HybridEncoder_SFP
   decoder: GEARDFINETransformer
 
-# GEAR E-arm needs the already-computed stride-4 P2 feature.
 HGNetv2:
   return_idx: [0, 1, 2, 3]
 

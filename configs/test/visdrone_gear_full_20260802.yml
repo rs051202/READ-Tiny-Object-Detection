@@ -1,29 +1,15 @@
 __include__:
 - visdrone_sfp_a35_sera_cfpe__full_dcar_20260731_005038.yml
 
-# =====================================================================
-# 第三创新 GEAR: Geometry-and-Evidence Aware Reliable Decoding
-#   = Full-DCAR (SERA + RCER)
-#     + E臂: 证据门控的 P2 高分辨率值接入(第4层级, 沉睡偏置 init -6)
-#     + G臂: query 自注意力几何关系偏置(零初始化, step-0 严格等价)
-# 监督端零改动: criterion 沿用原版 DEIMCriterion(include 链继承)
-# query 选拔路径不碰 P2(与 DQ/DQS/UERD/SEED 雷区无交集)
-# 消融三行(各自新 output_dir):
-#   [仅E]   gear_use_geo: false
-#   [仅G]   gear_use_evalue: false   (此时不需要 emit_uerd_pack)
-#   [full]  本配置原样
-# =====================================================================
 
 output_dir: ./outputs/visdrone_gear_full_20260802
 
 DEIM:
   decoder: GEARDFINETransformer
 
-# E臂需要 P2 + SERA 证据(encoder 参数量不变, 走现成 uerd_pack 透传)
 CFPEFullDCARHybridEncoder:
   emit_uerd_pack: true
 
-# 解码器块: 逐项复刻当前生效的 DFINETransformer 配置, 仅追加 gear_* 键
 GEARDFINETransformer:
   feat_channels: [256, 256, 256]
   feat_strides: [8, 16, 32]
@@ -44,13 +30,11 @@ GEARDFINETransformer:
   query_select_method: default
   activation: silu
   mlp_act: silu
-  # ---- E臂: 证据门控高分辨率值接入 ----
   gear_use_evalue: true
-  gear_p2_points: 6           # P2 层级每 head 采样点数
+  gear_p2_points: 6
   gear_p2_channels: 96
-  gear_level_bias_init: -6.0  # 沉睡偏置: 初始 P2 注意力质量 ~0.1%
-  gear_gate_clamp: 3.0        # 证据门上限(E 逐样本均值为 1)
-  # ---- G臂: 几何结构化 query 交互 ----
+  gear_level_bias_init: -6.0
+  gear_gate_clamp: 3.0
   gear_use_geo: true
   gear_geo_hidden: 16
   print_contract: true

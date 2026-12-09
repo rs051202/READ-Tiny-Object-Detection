@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 D-FINE: Redefine Regression Task of DETRs as Fine-grained Distribution Refinement    
 Copyright (c) 2024 The D-FINE Authors. All Rights Reserved.
@@ -34,18 +35,16 @@ class ModelEMA(object):
         super().__init__()
    
         self.module = deepcopy(dist_utils.de_parallel(model)).eval()   
-        # if next(model.parameters()).device.type != 'cpu':
-        #     self.module.half()  # FP16 EMA  
     
         self.decay = decay
         self.warmups = warmups
         self.before_start = 0 
         self.start = start    
-        self.updates = 0  # number of EMA updates
+        self.updates = 0
         if warmups == 0:   
             self.decay_fn = lambda x: decay     
         else:    
-            self.decay_fn = lambda x: decay * (1 - math.exp(-x / warmups))  # decay exponential ramp (to help early epochs)  
+            self.decay_fn = lambda x: decay * (1 - math.exp(-x / warmups))
 
         for p in self.module.parameters():     
             p.requires_grad_(False)   
@@ -55,16 +54,12 @@ class ModelEMA(object):
         if self.before_start < self.start:     
             self.before_start += 1    
             return
-        # Update EMA parameters 
         with torch.no_grad():
             self.updates += 1    
             d = self.decay_fn(self.updates)   
             msd = dist_utils.de_parallel(model).state_dict()
             for k, v in self.module.state_dict().items():     
                 if v.dtype.is_floating_point:     
-                    # Vt = decay * Vt-1 + (1 - decay) * Mt
-                    # Vt-1 is the value at the previous step in ema model    
-                    # Mt is the model parameter at the current step   
                     v *= d 
                     v += (1 - d) * msd[k].detach()
  

@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """     
 reference   
 - https://github.com/pytorch/vision/blob/main/references/detection/utils.py 
@@ -24,26 +25,17 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP     
 
 from torch.utils.data import DistributedSampler 
-# from torch.utils.data.dataloader import DataLoader
 from ..data import DataLoader
 
-MACOS, LINUX, WINDOWS = (platform.system() == x for x in ["Darwin", "Linux", "Windows"])  # environment booleans 
+MACOS, LINUX, WINDOWS = (platform.system() == x for x in ["Darwin", "Linux", "Windows"])
   
 def setup_distributed(print_rank: int=0, print_method: str='builtin', seed: int=None, ):     
-    """  
-    env setup     
-    args:     
-        print_rank,  
-        print_method, (builtin, rich)
-        seed,  
-    """
     try:
         # https://pytorch.org/docs/stable/elastic/run.html  
         RANK = int(os.getenv('RANK', -1))    
         LOCAL_RANK = int(os.getenv('LOCAL_RANK', -1))
         WORLD_SIZE = int(os.getenv('WORLD_SIZE', 1))
 
-        # torch.distributed.init_process_group(backend=backend, init_method='env://')
         if LINUX:
             torch.distributed.init_process_group(init_method='env://')
         elif WINDOWS:
@@ -69,8 +61,6 @@ def setup_distributed(print_rank: int=0, print_method: str='builtin', seed: int=
      
    
 def setup_print(is_main, method='builtin'):     
-    """This function disables printing when not in master process  
-    """  
     import builtins as __builtin__   
 
     if method == 'builtin':
@@ -101,8 +91,6 @@ def is_dist_available_and_initialized():
  
 @atexit.register   
 def cleanup():
-    """cleanup distributed environment   
-    """
     if is_dist_available_and_initialized(): 
         torch.distributed.barrier()
         torch.distributed.destroy_process_group()    
@@ -180,12 +168,10 @@ def warp_loader(loader, shuffle=False):
 
      
 def is_parallel(model) -> bool:    
-    # Returns True if model is of type DP or DDP 
     return type(model) in (torch.nn.parallel.DataParallel, torch.nn.parallel.DistributedDataParallel)   
  
 
 def de_parallel(model) -> nn.Module:
-    # De-parallelize a model: returns single-GPU model if model is of type DP or DDP
     return model.module if is_parallel(model) else model
     
 def check_cuda_is_use(file_path):
@@ -210,11 +196,6 @@ def check_cuda_is_use(file_path):
         pass  
 
 def reduce_dict(data, avg=True):
-    """  
-    Args
-        data dict: input, {k: v, ...}    
-        avg bool: true   
-    """
     world_size = get_world_size() 
     if world_size < 2:   
         return data    
@@ -235,13 +216,6 @@ def reduce_dict(data, avg=True):
 
     
 def all_gather(data): 
-    """     
-    Run all_gather on arbitrary picklable data (not necessarily tensors)  
-    Args:     
-        data: any picklable object     
-    Returns:
-        list[data]: list of data gathered from each rank    
-    """   
     world_size = get_world_size()    
     if world_size == 1: 
         return [data]   
@@ -251,8 +225,6 @@ def all_gather(data):
 
    
 def sync_time():  
-    """sync_time
-    """   
     if torch.cuda.is_available(): 
         torch.cuda.synchronize()
 
@@ -272,12 +244,10 @@ def setup_seed(seed: int, deterministic=False):
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
    
-    # memory will be large when setting deterministic to True   
     if torch.backends.cudnn.is_available() and deterministic:     
         torch.backends.cudnn.deterministic = True     
 
      
-# for torch.compile
 def check_compile():   
     import torch    
     import warnings

@@ -1,4 +1,4 @@
-# Dense O2O
+# Modified for the READ release.
 train_dataloader: 
   dataset: 
     transforms:
@@ -15,14 +15,14 @@ train_dataloader:
         - {type: ConvertPILImage, dtype: 'float32', scale: True}
         - {type: ConvertBoxes, fmt: 'cxcywh', normalize: True}
       policy:
-        epoch: [4, 29, 50]   # list 
+        epoch: [4, 29, 50]
         ops: ['Mosaic', 'RandomPhotometricDistort', 'RandomZoomOut', 'RandomIoUCrop']
       mosaic_prob: 0.5
 
   collate_fn:
     mixup_prob: 0.5
     mixup_epochs: [4, 29]
-    stop_epoch: 50    # epoch in [72, ~) stop `multiscales`
+    stop_epoch: 50
 
 val_dataloader:
   dataset:
@@ -34,24 +34,20 @@ val_dataloader:
   total_batch_size: 64
   num_workers: 4
 
-# Unfreezing BN
 HGNetv2:
-  freeze_at: -1         # 0 default
-  freeze_norm: False    # True default
+  freeze_at: -1
+  freeze_norm: False
 
-# Activation
 DFINETransformer:
   activation: silu
   mlp_act: silu
 
-## Our LR-Scheduler
 lrsheduler: flatcosine
 lr_gamma: 0.5
 warmup_iter: 2000
-flat_epoch: 29    # 4 + epoch // 2, e.g., 40 = 4 + 72 / 2
+flat_epoch: 29
 no_aug_epoch: 8
 
-## Our Loss
 DEIMCriterion:
   weight_dict: {loss_mal: 1, loss_bbox: 5, loss_giou: 2, loss_fgl: 0.15, loss_ddf: 1.5}
   losses: ['mal', 'boxes', 'local']

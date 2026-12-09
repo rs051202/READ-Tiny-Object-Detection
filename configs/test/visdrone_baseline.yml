@@ -7,18 +7,15 @@ __include__: [
   '../base/deim.yml',
 ]
 
-# VisDrone2019 DEIM-M baseline
 print_freq: 20
 output_dir: ./outputs/visdrone_deim_m_baseline
 yolo_metrice: True
 
-# Full-precision training is more stable for DETR-family models.
 use_amp: False
 
 DEIM:
   backbone: HGNetv2
 
-# Official DEIM-M / D-FINE-M model scale.
 HGNetv2:
   name: 'B2'
   return_idx: [1, 2, 3]
@@ -48,7 +45,6 @@ DFINETransformer:
   activation: silu
   mlp_act: silu
 
-# DEIM-M optimizer settings.
 optimizer:
   type: AdamW
   params:
@@ -83,7 +79,6 @@ train_dataloader:
 val_dataloader:
   total_batch_size: 4
 
-# Write DEIM's MAL loss explicitly so the baseline identity is unambiguous.
 DEIMCriterion:
   weight_dict: {loss_mal: 1, loss_bbox: 5, loss_giou: 2, loss_fgl: 0.15, loss_ddf: 1.5}
   losses: ['mal', 'boxes', 'local']

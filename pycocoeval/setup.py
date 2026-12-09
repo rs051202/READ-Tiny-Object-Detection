@@ -1,7 +1,3 @@
-"""To compile and install locally run "python setup.py build_ext --inplace".
-To install library to Python site-packages run "python -m pip install ."
-To clean build artifacts run "python setup.py clean --all"
-"""
 import sys, sysconfig, platform
 import shutil
 import glob
@@ -44,7 +40,6 @@ except FileNotFoundError:
     readme = ""
 
 class CleanCommand(Command):
-    """Custom clean command to tidy up the project root."""
     
     description = 'Clean build artifacts'
     user_options = [
@@ -58,7 +53,6 @@ class CleanCommand(Command):
         pass
     
     def run(self):
-        # Remove additional build artifacts
         dirs_to_remove = [
             'build',
             'dist',
@@ -68,26 +62,23 @@ class CleanCommand(Command):
         ]
         
         files_to_remove = [
-            'pycocoeval/_mask.c',  # Cython generated C file
-            'pycocoeval/_mask*.so',  # Compiled extension (Linux/Mac)
-            'pycocoeval/_mask*.pyd',  # Compiled extension (Windows)
+            'pycocoeval/_mask.c',
+            'pycocoeval/_mask*.so',
+            'pycocoeval/_mask*.pyd',
         ]
         
-        # Remove directories
         for pattern in dirs_to_remove:
             for path in glob.glob(pattern):
                 if Path(path).is_dir():
                     print(f"Removing directory: {path}")
                     shutil.rmtree(path, ignore_errors=True)
         
-        # Remove files
         for pattern in files_to_remove:
             for path in glob.glob(pattern):
                 if Path(path).is_file():
                     print(f"Removing file: {path}")
                     Path(path).unlink()
         
-        # Remove Cython generated files in pycocoeval directory
         pycocoeval_dir = Path('pycocoeval')
         if pycocoeval_dir.exists():
             for item in pycocoeval_dir.rglob('*.c'):
@@ -114,6 +105,7 @@ setup(
     long_description_content_type="text/markdown",
     url="https://github.com/ppwwyyxx/cocoapi",
     license="FreeBSD",
+    license_files=["licenses/COCO-BSD.txt"],
     packages=['pycocoeval'],
     package_dir={'pycocoeval': 'pycocoeval'},
     python_requires='>=3.9',

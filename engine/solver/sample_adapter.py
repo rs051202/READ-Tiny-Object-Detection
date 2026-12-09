@@ -1,4 +1,3 @@
-"""Utilities to keep detection engine compatible with tensor and multimodal dict samples.""" 
 
 from __future__ import annotations 
 
@@ -8,7 +7,6 @@ import torch
 
 
 def move_samples_to_device(samples: Any, device: torch.device, non_blocking: bool = True):
-    """Move tensor-like sample containers to device while preserving structure."""    
     if torch.is_tensor(samples):
         return samples.to(device, non_blocking=non_blocking)
 
@@ -25,7 +23,6 @@ def move_samples_to_device(samples: Any, device: torch.device, non_blocking: boo
 
    
 def select_model_input(samples: Any, key: str = "rgb") -> torch.Tensor:  
-    """Select model forward input from samples. A-plan defaults to RGB branch for multimodal dict."""
     if torch.is_tensor(samples):  
         return samples  
      
@@ -45,7 +42,6 @@ def _unwrap_model(model: Any):
     
   
 def is_multimodal_model(model: Any) -> bool:  
-    """Detect models that expect multimodal dict input (e.g. DEIM_MG with Get*ModalityTensor)."""   
     if model is None:     
         return False 
 
@@ -61,7 +57,6 @@ def is_multimodal_model(model: Any) -> bool:
    
 
 def select_model_input_for_model(samples: Any, model: Any = None, key: str = "rgb"):  
-    """Select model input by sample type and model expectation."""     
     if torch.is_tensor(samples):  
         return samples
     
@@ -74,7 +69,6 @@ def select_model_input_for_model(samples: Any, model: Any = None, key: str = "rg
 
    
 def select_plot_samples(samples: Any, key: str = "rgb"):
-    """Select image-like sample for visualizer; defaults to RGB for multimodal dict."""    
     if torch.is_tensor(samples):     
         return samples    
 
@@ -87,7 +81,6 @@ def select_plot_samples(samples: Any, key: str = "rgb"):
  
      
 def select_plot_samples_for_logging(samples: Any, keys=("rgb", "npy")):    
-    """Return ordered (modality, tensor) plot inputs while keeping tensor-only compatibility."""    
     if torch.is_tensor(samples):
         return [("rgb", samples)]
   

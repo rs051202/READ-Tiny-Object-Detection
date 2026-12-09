@@ -1,6 +1,3 @@
-"""
-Multimodal COCO dataset for RGB + NPY inputs. 
-"""
 
 import os
 from pathlib import Path    

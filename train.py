@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 DEIM: DETR with Improved Matching for Fast Convergence
 Copyright (c) 2024 The DEIM Authors. All Rights Reserved.
@@ -5,14 +6,11 @@ Copyright (c) 2024 The DEIM Authors. All Rights Reserved.
 Modified from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright (c) 2023 lyuwenyu. All Rights Reserved.
 """
-# import faulthandler
-# faulthandler.enable()
 
 import warnings
 warnings.filterwarnings('ignore')
 
 import os
-# os.environ["CUDA_VISIBLE_DEVICES"] = "0" # Windows使用这个来指定显卡 多卡的话假设我用的是第一第三第四第五张卡就是"0,2,3,4""
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -38,8 +36,6 @@ if debug:
     torch.Tensor.__repr__ = custom_repr
 
 def main(args, ) -> None:
-    """main
-    """
     dist_utils.setup_distributed(args.print_rank, args.print_method, seed=args.seed)
     check_cuda()
 
@@ -76,7 +72,6 @@ def main(args, ) -> None:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
 
-    # priority 0
     parser.add_argument('-c', '--config', type=str, required=True)
     parser.add_argument('-r', '--resume', type=str, help='resume from checkpoint')
     parser.add_argument('-t', '--tuning', type=str, help='tuning from checkpoint')
@@ -90,10 +85,8 @@ if __name__ == '__main__':
     parser.add_argument('-p', '--path', type=str, help='onnx/engine or prune-model path in test-only')
     parser.add_argument('-m', '--mode', type=str, default='det', choices=['det', 'mask'], help='engine model mode(det/mask) in test-only')
 
-    # priority 1
     parser.add_argument('-u', '--update', nargs='+', help='update yaml config')
 
-    # env
     parser.add_argument('--print-method', type=str, default='builtin', help='print method')
     parser.add_argument('--print-rank', type=int, default=0, help='print rank id')
 

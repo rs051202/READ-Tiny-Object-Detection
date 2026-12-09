@@ -17,7 +17,6 @@ def _gn(c: int) -> nn.GroupNorm:
 
 
 class BoundedScalar(nn.Module):
-    """A learnable scalar bounded to [-limit, +limit]."""
     def __init__(self, init: float = 0.10, limit: float = 0.50):
         super().__init__()
         if not (0 < limit):
@@ -32,18 +31,6 @@ class BoundedScalar(nn.Module):
 
 
 class QueryPEInjector(nn.Module):
-    """
-    True query-side positional injection via hooks on the actual query projection.
-
-    Supported projection layouts:
-      1) separate query Linear named q/q_proj/query/to_q
-      2) combined qk Linear named qk/to_qk, Q is the first half
-      3) combined qkv Linear named qkv/to_qkv, Q is the first third
-
-    We add W_q(alpha * PE) to the projected Q output, leaving K/V untouched.
-    If no strict target is found, integration_check FAILS rather than silently
-    training a fake "Q-PE" experiment.
-    """
     SEP_NAMES = {"q", "q_proj", "query", "to_q", "query_proj"}
     QG_NAMES = {"qg", "to_qg", "q_g", "query_gate"}
     QK_NAMES = {"qk", "to_qk", "q_k", "query_key"}
@@ -74,14 +61,12 @@ class QueryPEInjector(nn.Module):
         self.last_alpha = float(alpha.detach().cpu())
 
         if chunks == 1:
-            # q = Wq x + b  ->  q' = q + alpha Wq PE
             qpe = F.linear(pe.to(dtype=module.weight.dtype), module.weight, bias=None)
             return out + alpha * qpe.to(dtype=out.dtype)
 
         if module.out_features % chunks != 0:
             return out
         qdim = module.out_features // chunks
-        # Assume canonical [Q,K] / [Q,K,V] ordering.
         wq = module.weight[:qdim]
         qpe = F.linear(pe.to(dtype=wq.dtype), wq, bias=None).to(dtype=out.dtype)
         out2 = out.clone()
@@ -92,8 +77,6 @@ class QueryPEInjector(nn.Module):
         return self._add_projected_pe(module, out, chunks=1)
 
     def _hook_qg(self, module, args, out):
-        # Real CFPE layout: self.qg(x).reshape(B,N,2,C).unbind(2) -> q, g
-        # Therefore the first half is Q and the second half is gate g.
         return self._add_projected_pe(module, out, chunks=2)
 
     def _hook_qk(self, module, args, out):
@@ -107,10 +90,8 @@ class QueryPEInjector(nn.Module):
         return name.split(".")[-1].lower()
 
     def attach(self, root: nn.Module) -> Tuple[str, str]:
-        # Strict candidate discovery: name + Linear type + shape sanity.
         candidates = list(root.named_modules())
 
-        # Prefer a separate Q projection because semantics are unambiguous.
         for name, mod in candidates:
             leaf = self._leaf(name)
             if isinstance(mod, nn.Linear) and leaf in self.SEP_NAMES:
@@ -120,8 +101,6 @@ class QueryPEInjector(nn.Module):
                 self.target_type = type(mod).__name__
                 return self.mode, name
 
-        # Combined Q + gate. This is the real layout used by FreqPolaAttention:
-        # q, g = self.qg(x).reshape(B,N,2,C).unbind(2)
         for name, mod in candidates:
             leaf = self._leaf(name)
             if isinstance(mod, nn.Linear) and leaf in self.QG_NAMES and mod.out_features % 2 == 0:
@@ -131,7 +110,6 @@ class QueryPEInjector(nn.Module):
                 self.target_type = type(mod).__name__
                 return self.mode, name
 
-        # Combined QK.
         for name, mod in candidates:
             leaf = self._leaf(name)
             if isinstance(mod, nn.Linear) and leaf in self.QK_NAMES and mod.out_features % 2 == 0:
@@ -141,7 +119,6 @@ class QueryPEInjector(nn.Module):
                 self.target_type = type(mod).__name__
                 return self.mode, name
 
-        # Combined QKV.
         for name, mod in candidates:
             leaf = self._leaf(name)
             if isinstance(mod, nn.Linear) and leaf in self.QKV_NAMES and mod.out_features % 3 == 0:
@@ -151,7 +128,6 @@ class QueryPEInjector(nn.Module):
                 self.target_type = type(mod).__name__
                 return self.mode, name
 
-        # Do not guess. The whole point is to guarantee we hit a real query projection.
         raise RuntimeError(
             "Q-PE strict discovery failed: no Linear query projection named "
             "q/q_proj/query/to_q, qg, qk or qkv was found inside this CFPE encoder. "
@@ -177,13 +153,6 @@ class QueryPEInjector(nn.Module):
 
 @torch.no_grad()
 def structure_tensor_coherence(x: torch.Tensor, win: int = 5, eps: float = 1e-6):
-    """
-    Multi-channel structure-tensor coherence.
-    x: [B,C,H,W] -> rho: [B,1,H,W] in [0,1]
-
-    It avoids channel-sign cancellation by accumulating gx^2, gy^2 and gx*gy
-    before channel reduction.
-    """
     xf = x.float()
     gx = F.pad(xf[..., :, 1:] - xf[..., :, :-1], (0, 1, 0, 0))
     gy = F.pad(xf[..., 1:, :] - xf[..., :-1, :], (0, 0, 0, 1))
@@ -204,17 +173,6 @@ def structure_tensor_coherence(x: torch.Tensor, win: int = 5, eps: float = 1e-6)
 
 
 class FactorizedCoherenceCorrection(nn.Module):
-    """
-    Channel x spatial coherence complementary correction.
-
-    IMPORTANT:
-    - Original WaveletHFGate remains untouched.
-    - This module does NOT consume SERA.last_evidence.
-    - Spatial factor uses gradient orientation coherence, not gradient magnitude.
-    - It is a small residual correction after original CFPE, preserving the trusted anchor.
-
-    gate = channel_reliability [B,C,1,1] * spatial_coherence [B,1,H,W]
-    """
     def __init__(
         self,
         dim=256,
@@ -252,16 +210,12 @@ class FactorizedCoherenceCorrection(nn.Module):
         x = x_tokens.transpose(1, 2).reshape(b, c, h, w).contiguous()
         y = y_tokens.transpose(1, 2).reshape(b, c, h, w).contiguous()
 
-        # Local candidate is measured from the pre-CFPE feature.
         local = self.local(x)
-        # Complement rather than replacement: what local structure differs from current CFPE output.
         comp = local - y
 
         ch = self.channel_gate(comp.abs())
 
         rho = structure_tensor_coherence(x.detach(), win=self.win)
-        # Relative spatial coherence: mean region remains ~1, structured regions >1,
-        # incoherent clutter <1. No trainable SERA-like amplitude signal is reused.
         mu = rho.mean(dim=(2, 3), keepdim=True)
         sd = rho.std(dim=(2, 3), keepdim=True, unbiased=False).clamp_min(1e-4)
         z = (rho - mu) / sd
@@ -286,7 +240,6 @@ class FactorizedCoherenceCorrection(nn.Module):
 
 
 class CFPECoreFix(nn.Module):
-    """Per-CFPE-level Q-PE + factorized coherence correction."""
     def __init__(
         self,
         cfpe_modules: nn.ModuleList,

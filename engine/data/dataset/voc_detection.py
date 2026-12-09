@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """  
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -46,7 +47,6 @@ class VOCDetection(torchvision.datasets.VOCDetection, DetDataset):
         image, target = self.load_item(index)
         if self.transforms is not None:
             image, target, _ = self.transforms(image, target, self)
-        # target["orig_size"] = torch.tensor(TVF.get_image_size(image))   
         return image, target     
 
     def load_item(self, index: int):

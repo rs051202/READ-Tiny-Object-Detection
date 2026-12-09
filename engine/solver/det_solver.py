@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """  
 DEIM: DETR with Improved Matching for Fast Convergence
 Copyright (c) 2024 The DEIM Authors. All Rights Reserved.
@@ -560,31 +561,24 @@ class DetSolver(BaseSolver):
             with open(self.output_dir / 'args.json', 'w') as json_file:
                 json_file.write(cfg_str)
   
-        # 计算模型参数量、FLOPs 等统计信息    
         n_parameters, model_stats = stats(self.cfg)    
         print(model_stats)
-        # print("-"*42 + "Start training" + "-"*43)
         logger.info("Start training")    
 
-        # 初始化学习率调度器  
         self.self_lr_scheduler = False
         if args.lrsheduler is not None:
             iter_per_epoch = len(self.train_dataloader)
-            # print("     ## Using Self-defined Scheduler-{} ## ".format(args.lrsheduler))
             logger.info("     ## Using Self-defined Scheduler-{} ## ".format(args.lrsheduler))     
             self.lr_scheduler = FlatCosineLRScheduler(self.optimizer, args.lr_gamma, iter_per_epoch, total_epochs=args.epoches,   
                                                 warmup_iter=args.warmup_iter, flat_epochs=args.flat_epoch, no_aug_epochs=args.no_aug_epoch, lr_scyedule_save_path=self.output_dir)
             self.self_lr_scheduler = True
         self._build_metric_lr_reducer()
         self._build_baseline_log_monitor(args.epoches)
-        # 统计需要训练的参数数量
         n_parameters = sum([p.numel() for p in self.model.parameters() if p.requires_grad])     
-        # print(f'number of trainable parameters: {n_parameters}')  
         logger.info(f'number of trainable parameters: {n_parameters}')
     
         self.criterion.set_model(self.model)
         self._ensure_best_stat()  
-        # evaluate again before resume training  
         if self.last_epoch > 0:
             module = self.ema.module if self.ema else self.model
             test_stats, coco_evaluator = evaluate(     
@@ -618,10 +612,8 @@ class DetSolver(BaseSolver):
                 with ModelSaverFunc(self): 
                     self._load_best_stg1_if_available()    
                 self.ema.decay = self.train_dataloader.collate_fn.ema_restart_decay
-                # print(f'Refresh EMA at epoch {epoch} with decay {self.ema.decay}')     
                 logger.info(f'Refresh EMA at epoch {epoch} with decay {self.ema.decay}')
   
-            # 训练一个 epoch    
             train_stats = train_one_epoch(
                 self.self_lr_scheduler,
                 self.lr_scheduler,   
@@ -639,7 +631,7 @@ class DetSolver(BaseSolver):
                 writer=self.writer,
                 plot_train_batch_freq=args.plot_train_batch_freq,     
                 output_dir=self.output_dir,  
-                epoches=args.epoches, # 总的训练次数
+                epoches=args.epoches,
                 verbose_type=args.verbose_type
             )    
     
@@ -650,13 +642,12 @@ class DetSolver(BaseSolver):
             if self.afss is not None and self.afss.should_refresh_scores(epoch):
                 self._refresh_afss_scores(epoch)
 
-            if not self.self_lr_scheduler:  # update by epoch 
+            if not self.self_lr_scheduler:
                 if self.lr_warmup_scheduler is None or self.lr_warmup_scheduler.finished():
                     self.lr_scheduler.step()
 
             self.last_epoch += 1
   
-            # 训练一个epoch后计算模型指标
             module = self.ema.module if self.ema else self.model    
             test_stats, coco_evaluator = evaluate(   
                 module,
@@ -692,16 +683,6 @@ class DetSolver(BaseSolver):
                 with (self.output_dir / "log.txt").open("a") as f:
                     f.write(json.dumps(log_stats) + "\n") 
 
-                # for evaluation logs     
-                # if coco_evaluator is not None:  
-                #     (self.output_dir / 'eval').mkdir(exist_ok=True)   
-                #     if "bbox" in coco_evaluator.coco_eval:
-                #         filenames = ['latest.pth']  
-                #         if epoch % 50 == 0:  
-                #             filenames.append(f'{epoch:03}.pth')
-                #         for name in filenames:
-                #             torch.save(coco_evaluator.coco_eval["bbox"].eval,  
-                #                     self.output_dir / "eval" / name)     
      
             baseline_decision = self._check_baseline_log_monitor(log_stats, epoch)
             if baseline_decision is not None and baseline_decision.should_stop:
@@ -729,7 +710,6 @@ class DetSolver(BaseSolver):
         return  
    
     def _load_onnx_model(self):
-        """加载ONNX模型"""   
         import onnxruntime as ort   
         
         logger.info(f"Loading ONNX Model: {self.cfg.path}")   
@@ -739,7 +719,6 @@ class DetSolver(BaseSolver):
         return {'onnx': model}     
    
     def _load_engine_model(self, mode):     
-        """加载TensorRT Engine模型"""  
         if mode == 'det':   
             from tools.inference.detect.trt_inf import TRTInference
         elif mode == 'mask':
@@ -754,14 +733,12 @@ class DetSolver(BaseSolver):
         return {'engine': model}  
    
     def _load_pth_model(self):     
-        """加载PyTorch模型"""    
         logger.info(f"Loading PyTorch Model: {self.cfg.path}") 
         
         state = torch.load(self.cfg.path, map_location='cpu', weights_only=False)  
         module = state['prune_model'].to(self.device)    
         module.deploy()
         
-        # 打印模型信息 
         _, model_info = stats(self.cfg, module=module)
         logger.info(GREEN + f"Model Info(fused) {model_info}" + RESET)    
         get_weight_size(module) 
@@ -776,7 +753,6 @@ class DetSolver(BaseSolver):
             logger.warning(RED + f"仅支持batch_size=1进行验证" + RESET)   
    
         self.eval()
-        # 根据模型格式加载不同的模型
         if self.cfg.path.endswith('onnx'):
             model = self._load_onnx_model()
         elif self.cfg.path.endswith('engine'): 
@@ -786,7 +762,6 @@ class DetSolver(BaseSolver):
         else:
             raise ValueError(f"不支持的模型格式: {self.cfg.path}")
         
-        # 执行评估
         test_stats, coco_evaluator = evaluate(
             model if isinstance(model, torch.nn.Module) else None,    
             self.criterion,
@@ -816,7 +791,6 @@ class DetSolver(BaseSolver):
             with open(self.output_dir / 'teacher_args.json', 'w') as json_file:
                 json_file.write(teacher_cfg_str)   
         
-        # 计算 kd_loss_epoch
         if self.cfg.kd_loss_epoch < 0.0 or self.cfg.kd_loss_epoch > 1.0:
             logger.info(RED + f'kd_loss_epoch should be set within the range of 0 to 1, Now set {self.cfg.kd_loss_epoch}, reset 1.0' + RESET)
             self.cfg.kd_loss_epoch = 1.0
@@ -826,12 +800,10 @@ class DetSolver(BaseSolver):
         else:
             logger.info(RED + f'kd_loss_epoch set {self.cfg.kd_loss_epoch}, For the first {distill_epoch} epochs, use distillation for learning, and for the last {args.epoches - distill_epoch} epochs, train normally.' + RESET)
 
-        # 计算模型参数量、FLOPs 等统计信息 student  
         logger.info(RED + '----------- student -----------' + RESET) 
         n_parameters, model_stats = stats(self.cfg)
         print(model_stats)
   
-        # 计算模型参数量、FLOPs 等统计信息 teacher
         logger.info(RED + '----------- teacher -----------' + RESET)
         n_parameters, model_stats = stats(teacher_cfg)
         print(model_stats)     
@@ -840,10 +812,8 @@ class DetSolver(BaseSolver):
         teacher_is_Ultralytics = teacher_cfg.yaml_cfg['model'] in {'DEIM_MG', 'OVDEIM_MG'}  
         logger.info(RED + f'student_is_Ultralytics:{student_is_Ultralytics} teacher_is_Ultralytics:{teacher_is_Ultralytics}' + RESET)     
 
-        # teacher model init    
         self.teacher_model = teacher_cfg.model 
 
-        # NOTE: Must load_tuning_state before EMA instance building     
         if teacher_cfg.tuning:    
             logger.info(RED + f'Teahcer | Loading checkpoint from {teacher_cfg.tuning}' + RESET)
             checkpoint = torch.load(teacher_cfg.tuning, map_location='cpu')    
@@ -864,7 +834,6 @@ class DetSolver(BaseSolver):
 
         del teacher_cfg
     
-        # 初始化学习率调度器
         self.self_lr_scheduler = False  
         if args.lrsheduler is not None:   
             iter_per_epoch = len(self.train_dataloader)
@@ -875,13 +844,11 @@ class DetSolver(BaseSolver):
         self._build_metric_lr_reducer()
         self._build_baseline_log_monitor(args.epoches) 
  
-        # 统计需要训练的参数数量
         n_parameters = sum([p.numel() for p in self.model.parameters() if p.requires_grad])    
         logger.info(f'number of trainable parameters: {n_parameters}')
   
         feature_distill_criterion, logical_distill_criterion = None, None 
    
-        # 特征蒸馏
         s_featureExt, t_featureExt = None, None     
         if args.kd_loss_type in ['feature', 'all']:
             logger.info(RED + '------------------- feature distill check!!!!! -------------------' + RESET)    
@@ -891,7 +858,6 @@ class DetSolver(BaseSolver):
             s_featureExt.register_hooks(self.model, s_kd_layers)  
             t_featureExt.register_hooks(self.teacher_model, t_kd_layers)
    
-            # base_size = self.cfg.train_dataloader.collate_fn.base_size 
             inputs = torch.randn((2, 3, *self.cfg.yaml_cfg['eval_spatial_size'])).to(self.device) 
             self.model.eval()
             self.teacher_model.eval()
@@ -953,11 +919,11 @@ class DetSolver(BaseSolver):
             if args.logical_loss_type == 'single':     
                 logical_distill_criterion = DETRLogicLoss(self.device)
             elif args.logical_loss_type == 'mutil':
-                pre_outputs_distill_ratio = -1 # 初始化  
+                pre_outputs_distill_ratio = -1
                 aux_outputs_distill_ratio = 0.5
                 pred_outputs_distill_ratio = 1.0     
                 if 'pre_outputs' in s_pred and 'pre_outputs' in t_pred:
-                    pre_outputs_distill_ratio = 0.2 # 如果输出中有pre_outputs的key，就设定为0.2
+                    pre_outputs_distill_ratio = 0.2
    
                 t_aux_len, s_aux_len = len(t_pred['aux_outputs']), len(s_pred['aux_outputs'])
                 logger.info(RED + f'student aux head len:{s_aux_len} | teacher aux head len:{t_aux_len}' + RESET)
@@ -975,7 +941,6 @@ class DetSolver(BaseSolver):
             logger.info(RED + '------------------- logical distill check finish!!!!! -------------------' + RESET)
  
         self._ensure_best_stat()
-        # evaluate again before resume training
         if self.last_epoch > 0:
             module = self.ema.module if self.ema else self.model    
             test_stats, coco_evaluator = evaluate(
@@ -1001,7 +966,6 @@ class DetSolver(BaseSolver):
 
             self.train_dataloader.set_epoch(epoch)
             self.criterion.set_epoch(epoch)
-            # self.train_dataloader.dataset.set_epoch(epoch)  
             if dist_utils.is_dist_available_and_initialized():
                 self.train_dataloader.sampler.set_epoch(epoch)
   
@@ -1019,7 +983,6 @@ class DetSolver(BaseSolver):
                 s_featureExt.register_hooks(self.model, s_kd_layers)
                 t_featureExt.register_hooks(self.teacher_model, t_kd_layers)   
 
-            # 蒸馏一个 epoch
             train_stats = distill_one_epoch(
                 self.self_lr_scheduler,    
                 self.lr_scheduler,     
@@ -1042,24 +1005,23 @@ class DetSolver(BaseSolver):
                 writer=self.writer,
                 plot_train_batch_freq=args.plot_train_batch_freq,
                 output_dir=self.output_dir,
-                epoches=args.epoches, # 总的训练次数 
+                epoches=args.epoches,
                 verbose_type=args.verbose_type,   
-                feature_loss_ratio=args.feature_loss_ratio, # 特征蒸馏的损失系数  
-                logical_loss_ratio=args.logical_loss_ratio, # 逻辑蒸馏的损失系数 
-                distill_loss_decay=args.kd_loss_decay # 蒸馏损失的调度方法 
+                feature_loss_ratio=args.feature_loss_ratio,
+                logical_loss_ratio=args.logical_loss_ratio,
+                distill_loss_decay=args.kd_loss_decay
             )  
  
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
                 gc.collect() 
   
-            if not self.self_lr_scheduler:  # update by epoch 
+            if not self.self_lr_scheduler:
                 if self.lr_warmup_scheduler is None or self.lr_warmup_scheduler.finished():     
                     self.lr_scheduler.step()
   
             self.last_epoch += 1 
 
-            # 训练一个epoch后计算模型指标
             module = self.ema.module if self.ema else self.model    
             test_stats, coco_evaluator = evaluate(    
                 module, 
@@ -1099,16 +1061,6 @@ class DetSolver(BaseSolver):
                 with (self.output_dir / "log.txt").open("a") as f:
                     f.write(json.dumps(log_stats) + "\n")    
    
-                # for evaluation logs
-                # if coco_evaluator is not None:
-                #     (self.output_dir / 'eval').mkdir(exist_ok=True)
-                #     if "bbox" in coco_evaluator.coco_eval:   
-                #         filenames = ['latest.pth']
-                #         if epoch % 50 == 0:    
-                #             filenames.append(f'{epoch:03}.pth')
-                #         for name in filenames:
-                #             torch.save(coco_evaluator.coco_eval["bbox"].eval,
-                #                     self.output_dir / "eval" / name)    
 
             baseline_decision = self._check_baseline_log_monitor(log_stats, epoch)   
             if baseline_decision is not None and baseline_decision.should_stop:
@@ -1120,7 +1072,6 @@ class DetSolver(BaseSolver):
     
     def save_best_model(self, test_stats, best_stat, epoch):  
         if test_stats:
-            # 计算所有评判标准的平均AP（用于判断最佳模型）
             all_metrics = []
             metric_names = []   
             for k in test_stats:
@@ -1134,51 +1085,41 @@ class DetSolver(BaseSolver):
                     for i, v in enumerate(test_stats[k]):
                         self.writer.add_scalar(f'Test/{k}_{coco_metric_names[i]}', v, epoch)
     
-                all_metrics.append(test_stats[k][0]) # 0代表选择ap50-95 1代表选择ap50
+                all_metrics.append(test_stats[k][0])
                 metric_names.append(k)     
             
-            # 计算平均指标 
             avg_metric = sum(all_metrics) / len(all_metrics) if all_metrics else 0    
      
-            # 初始化best_stat
             if 'avg_metric' not in best_stat:
                 best_stat['avg_metric'] = 0
                 best_stat['epoch'] = -1
-                # 为每个指标初始化
                 for k in metric_names:     
                     best_stat[k] = 0 
             
-            # 保存旧的最佳值（用于日志输出）   
             best_stat_temp = best_stat.copy()
 
-            # 判断是否是新的最佳模型
             is_best = avg_metric > best_stat['avg_metric']
   
             if is_best:
                 best_stat['epoch'] = epoch     
                 best_stat['avg_metric'] = avg_metric
-                # 更新每个指标的最佳值     
                 for k, metric_val in zip(metric_names, all_metrics):
                     best_stat[k] = metric_val  
    
-            # 日志输出   
             logger.info(f'Current metrics: {dict(zip(metric_names, all_metrics))}')  
             logger.info(f'Current avg: {avg_metric:.4f}, Best avg: {best_stat["avg_metric"]:.4f} (epoch {best_stat["epoch"]})')
 
-            # 保存最佳模型 
             if is_best and self.output_dir:
                 logger.info(RED + f"🎉 New Best Model!" + RESET)     
                 logger.info(RED + f"  Epoch: {best_stat_temp['epoch']} -> {best_stat['epoch']}" + RESET)   
                 logger.info(RED + f"  Avg AP: {best_stat_temp.get('avg_metric', 0):.4f} -> {best_stat['avg_metric']:.4f}" + RESET)
                 
-                # 打印每个指标的变化    
                 for k in metric_names:
                     old_val = best_stat_temp.get(k, 0) 
                     new_val = best_stat[k] 
                     logger.info(RED + f"  {k}: {old_val:.4f} -> {new_val:.4f}" + RESET)     
     
                 with ModelSaverFunc(self):
-                    # 根据训练阶段保存不同的模型 
                     if epoch >= self.train_dataloader.collate_fn.stop_epoch:
                         save_path = self.output_dir / f'best_stg2.pth'   
                         dist_utils.save_on_master(self.state_dict(), save_path)  
@@ -1188,9 +1129,8 @@ class DetSolver(BaseSolver):
                         dist_utils.save_on_master(self.state_dict(), save_path)   
                         logger.info(RED + f"💾 Saved best_stg1.pth" + RESET)
     
-            # Stage 2 开始时的特殊处理     
             elif epoch >= self.train_dataloader.collate_fn.stop_epoch and epoch == self.train_dataloader.collate_fn.stop_epoch: 
-                self.ema.decay -= 0.0001  # 衰减因子变小意味着当前模型参数在EMA更新中的占比更大
+                self.ema.decay -= 0.0001
                 with ModelSaverFunc(self):
                     loaded = self._load_best_stg1_if_available()
                 if loaded: 

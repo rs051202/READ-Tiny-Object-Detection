@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """   
 Copyright (c) 2024 The DEIM Authors. All Rights Reserved.    
 """
@@ -26,10 +27,9 @@ class DEIM(nn.Module):
     def forward(self, x, targets=None):
         x = self.backbone(x)
         x = self.encoder(x)
-        # UERD 支撑: encoder 若产出 uerd_pack 且 decoder 支持, 则透传(其余情况完全不变)
         pack = getattr(self.encoder, 'uerd_pack', None)
         if pack is not None and getattr(self.decoder, 'accepts_uerd_pack', False):
-            self.encoder.uerd_pack = None   # 立即释放, 不跨迭代持有
+            self.encoder.uerd_pack = None
             x = self.decoder(x, targets, uerd_pack=pack)
         else:
             x = self.decoder(x, targets)

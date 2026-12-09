@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 Copyright (c) 2024 The D-FINE Authors. All Rights Reserved.    
 """
@@ -12,7 +13,6 @@ logger = get_logger(__name__)
 
    
 class _TensorInputDict(dict):     
-    """Dict input wrapper compatible with profilers that call `.to(device)` on each arg."""
     
     @staticmethod
     def _move(value, device):
@@ -55,7 +55,6 @@ def stats(
     cfg,
     input_shape: Tuple=(1, 3, 640, 640), module=None) -> Tuple[int, dict]:  
    
-    # base_size = cfg.train_dataloader.collate_fn.base_size
     input_shape = (1, 3, *cfg.yaml_cfg['eval_spatial_size'])
 
     if module:    
@@ -108,7 +107,7 @@ def stats(
     return params, {"Model FLOPs:%s   MACs:%s   Params:%s" %(flops, macs, params)}
 
 def get_weight_size(module): 
-    timestamp = f'{int(time.time() * 1000)}.pth' # 毫秒级时间戳
+    timestamp = f'{int(time.time() * 1000)}.pth'
     torch.save(module.state_dict(), timestamp)
     stats = os.stat(timestamp)
     logger.info(ORANGE + f'only model size: {stats.st_size / (1024 ** 2):.1f} MB' + RESET)

@@ -1,6 +1,3 @@
-"""     
-Multimodal transform container for RGB + NPY samples. 
-"""   
      
 import random     
 from typing import Any
@@ -205,8 +202,6 @@ class MultimodalCompose(T.Compose):
 
     @staticmethod
     def _apply_spatial_transform(transform, sample, target, dataset): 
-        # Most transforms in this repo accept (sample, target, dataset).
-        # RandomIoUCrop is strict and expects only (sample, target).
         try:
             return transform((sample, target, dataset))
         except TypeError:

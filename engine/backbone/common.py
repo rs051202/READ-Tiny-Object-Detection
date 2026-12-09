@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)    
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -52,8 +53,6 @@ class FrozenBatchNorm2d(nn.Module):
             missing_keys, unexpected_keys, error_msgs)   
 
     def forward(self, x):  
-        # move reshapes to the beginning
-        # to make it fuser-friendly
         w = self.weight.reshape(1, -1, 1, 1)  
         b = self.bias.reshape(1, -1, 1, 1)
         rv = self.running_var.reshape(1, -1, 1, 1)    
@@ -79,8 +78,6 @@ def freeze_batch_norm2d(module: nn.Module) -> nn.Module:
     
     
 def get_activation(act: str, inplace: bool=True):
-    """get activation   
-    """
     if act is None:
         return nn.Identity()   
    

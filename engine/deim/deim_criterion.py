@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """     
 DEIM: DETR with Improved Matching for Fast Convergence
 Copyright (c) 2024 The DEIM Authors. All Rights Reserved.    
@@ -34,8 +35,6 @@ SEG_MASK_STEP_VIS = 200
  
 @register()    
 class DEIMCriterion(nn.Module):
-    """ This class computes the loss for DEIM.
-    """    
     __share__ = ['num_classes', ]  
     __inject__ = ['matcher', ]
 
@@ -58,27 +57,16 @@ class DEIMCriterion(nn.Module):
         density_recall_penalty=1.1,
         density_precision_penalty=1.3,     
         mask_point_sample_ratio=8,
-        # ---- WISE 监督臂(EAMO++) 开关(默认全关 = 行为与原版逐字节一致) ----
-        eamo_calib=False,        # (1) 证据校准 matchability(需解码器透传 wise_evidence)
-        eamo_lambda=0.3,         # 校准强度
-        eamo_gate_thr=0.025,     # 尺度门中心(归一化, ~16px@640)
-        eamo_gate_temp=0.00625,  # 尺度门温度(~4px@640)
-        eamo_tau_u=0.05,         # 残差不稳定门温度(跨层 IoU 方差)
-        eamo_o2m=False,          # (3) tiny 一对多辅助监督(仅辅助层分类路)
-        eamo_o2m_k=2,            # 每个 tiny GT 追加正样本上限
-        eamo_o2m_iou=0.25,       # 追加正样本的 IoU 合格线
-        eamo_o2m_tiny=0.0625     # tiny 判定(归一化 sqrt(wh), ~40px@640)  
+        eamo_calib=False,
+        eamo_lambda=0.3,
+        eamo_gate_thr=0.025,
+        eamo_gate_temp=0.00625,
+        eamo_tau_u=0.05,
+        eamo_o2m=False,
+        eamo_o2m_k=2,
+        eamo_o2m_iou=0.25,
+        eamo_o2m_tiny=0.0625
         ):
-        """Create the criterion.
-        Parameters:  
-            matcher: module able to compute a matching between targets and proposals.   
-            weight_dict: dict containing as key the names of the losses and as values their relative weight.   
-            losses: list of all the losses to be applied. See get_loss for list of available losses.
-            num_classes: number of object categories, omitting the special no-object category.   
-            reg_max (int): Max number of the discrete bins in D-FINE.  
-            boxes_weight_format: format for boxes weight (iou, giou, diou, ciou, eiou, siou, shapeiou, piou, piou2).    
-            boxes_iou_type: IoU type for loss_boxes (iou, giou, diou, ciou, eiou, siou, shapeiou, piou, piou2).
-        """   
         super().__init__()   
         self.num_classes = num_classes
         self.matcher = matcher  
@@ -97,7 +85,6 @@ class DEIMCriterion(nn.Module):
         self.use_uni_set = use_uni_set 
         self.no_weight_vfl_epoch = no_weight_vfl_epoch     
         self.no_weight_vfl_warmup_iter = no_weight_vfl_warmup_iter
-        # WISE 监督臂参数
         self.eamo_calib = eamo_calib
         self.eamo_lambda = eamo_lambda
         self.eamo_gate_thr = eamo_gate_thr
@@ -156,14 +143,10 @@ class DEIMCriterion(nn.Module):
  
     @torch.no_grad()
     def loss_cardinality(self, outputs, targets, indices, num_boxes):   
-        """ Compute the cardinality error, ie the absolute error in the number of predicted non-empty boxes   
-        This is not really a loss, it is intended for logging purposes only. It doesn't propagate gradients
-        """    
         assert 'pred_logits' in outputs
         pred_logits = outputs['pred_logits']   
         device = pred_logits.device
         tgt_lengths = torch.as_tensor([len(v["labels"]) for v in targets], device=device)
-        # Count the number of predictions that are NOT "no-object" (which is the last class)
         card_pred = (pred_logits.argmax(-1) != pred_logits.shape[-1] - 1).sum(1)  
         card_err = F.l1_loss(card_pred.float(), tgt_lengths.float())     
   
@@ -171,7 +154,7 @@ class DEIMCriterion(nn.Module):
  
     def loss_densitymap(self, outputs, targets, indices, num_boxes):
         assert 'pred_densitymap' in outputs
-        pred_densitymap = outputs['pred_densitymap'] # bs, 1, h, w
+        pred_densitymap = outputs['pred_densitymap']
         bs, c, h, w = pred_densitymap.size()
         dmg = DensityMapGenerator([h, w])     
         density_loss = []     
@@ -181,23 +164,21 @@ class DEIMCriterion(nn.Module):
             boxes[:, [1, 3]] *= h 
             
             gt_densitymap = torch.from_numpy(dmg.generate_from_boxes(boxes, method='gaussian')).to(pred_densitymap.device)
-            gt_densitymap /= (gt_densitymap.max() + 1e-6) # 归一化策略修正
+            gt_densitymap /= (gt_densitymap.max() + 1e-6)
 
-            density_map = pred_densitymap[b].squeeze() / (pred_densitymap.max() + 1e-6) # 归一化策略修正
+            density_map = pred_densitymap[b].squeeze() / (pred_densitymap.max() + 1e-6)
             diff = density_map - gt_densitymap
             underestimation_mask = (density_map < gt_densitymap).float()
             overestimation_mask = (density_map > gt_densitymap).float()
             penalty_weight = 1 + self.density_recall_penalty * gt_densitymap * underestimation_mask + self.density_precision_penalty * gt_densitymap * overestimation_mask  
             density_loss.append((penalty_weight * (diff ** 2)).mean())     
 
-            # image = np.zeros((h, w, 3), dtype=np.uint8)  
-            # visualize_density_map(image, gt_densitymap.cpu().detach().numpy(), boxes, save_path=f'result_{b}.png')  
             
         return {'loss_densitymap': sum(density_loss) / len(density_loss)}
     
     def loss_densitycount(self, outputs, targets, indices, num_boxes):     
         assert 'pred_densitymap' in outputs   
-        pred_densitymap = outputs['pred_densitymap'].sum(dim=[1,2,3]) / 300 # bs  
+        pred_densitymap = outputs['pred_densitymap'].sum(dim=[1,2,3]) / 300
    
         targets_count = [targets[i]['labels'].shape[0] / 300 for i in range(len(targets))]
         targets_count = torch.tensor(targets_count, dtype=torch.float).to(pred_densitymap.device)    
@@ -321,16 +302,11 @@ class DEIMCriterion(nn.Module):
         else:
             weight = pred_score.pow(self.gamma) * (1 - target) + target 
 
-        # print(" ### DEIM-gamma{}-alpha{} ### ".format(self.gamma, self.mal_alpha))
         loss = self._vfl_weighted_bce_loss(src_logits, target_score, weight)
         loss = loss.mean(1).sum() * src_logits.shape[1] / num_boxes
         return {'loss_mal': loss}   
 
     def loss_boxes(self, outputs, targets, indices, num_boxes, boxes_weight=None):     
-        """Compute the losses related to the bounding boxes, the L1 regression loss and IoU-type loss
-           targets dicts must contain the key "boxes" containing a tensor of dim [nb_target_boxes, 4]   
-           The target boxes are expected in format (center_x, center_y, w, h), normalized by the image size.
-        """    
         assert 'pred_boxes' in outputs
         idx = self._get_src_permutation_idx(indices)
         src_boxes = outputs['pred_boxes'][idx]
@@ -345,7 +321,6 @@ class DEIMCriterion(nn.Module):
             iou, _ = box_iou(src_boxes_xyxy, target_boxes_xyxy)
             iou = torch.diag(iou)
         elif self.boxes_iou_type == 'giou':
-            # Keep historical numeric behavior for default path.  
             iou = torch.diag(generalized_box_iou(src_boxes_xyxy, target_boxes_xyxy))   
         else:
             iou = bbox_iou_aligned_xyxy(src_boxes_xyxy, target_boxes_xyxy, iou_type=self.boxes_iou_type) 
@@ -356,8 +331,6 @@ class DEIMCriterion(nn.Module):
         return losses
 
     def loss_local(self, outputs, targets, indices, num_boxes, T=5):
-        """Compute Fine-Grained Localization (FGL) Loss     
-            and Decoupled Distillation Focal (DDF) Loss. """
   
         losses = {}     
         if 'pred_corners' in outputs:
@@ -399,7 +372,7 @@ class DEIMCriterion(nn.Module):
                     loss_match_local = weight_targets_local * (T ** 2) * (nn.KLDivLoss(reduction='none') 
                     (F.log_softmax(pred_corners / T, dim=1), F.softmax(target_corners.detach() / T, dim=1))).sum(-1)     
                     if 'is_dn' not in outputs: 
-                        batch_scale = 8 / outputs['pred_boxes'].shape[0]  # Avoid the influence of batch size per GPU
+                        batch_scale = 8 / outputs['pred_boxes'].shape[0]
                         self.num_pos, self.num_neg = (mask.sum() * batch_scale) ** 0.5, ((~mask).sum() * batch_scale) ** 0.5     
                     loss_match_local1 = loss_match_local[mask].mean() if mask.any() else 0    
                     loss_match_local2 = loss_match_local[~mask].mean() if (~mask).any() else 0
@@ -408,32 +381,23 @@ class DEIMCriterion(nn.Module):
         return losses 
   
     def loss_masks_ps(self, outputs, targets, indices, num_boxes):   
-        """Compute BCE-with-logits and Dice losses for segmentation masks on matched pairs.  
-        Expects outputs to contain 'pred_masks' of shape [B, Q, H, W] and targets with key 'masks'.
-        """    
         assert 'pred_masks' in outputs, "pred_masks missing in model outputs" 
-        pred_masks = outputs['pred_masks']  # [B, Q, H, W]  
-        # gather matched prediction masks
+        pred_masks = outputs['pred_masks']
         idx = self._get_src_permutation_idx(indices)
-        src_masks = pred_masks[idx]  # [N, H, W]     
-        # handle no matches    
+        src_masks = pred_masks[idx]
         if src_masks.numel() == 0:
             return {
                 'loss_mask_ps_ce': src_masks.sum(),     
                 'loss_mask_ps_dice': src_masks.sum(),    
             }
-        # gather matched target masks
-        target_masks = torch.cat([t['masks'][j] for t, (_, j) in zip(targets, indices)], dim=0)  # [N, Ht, Wt] 
+        target_masks = torch.cat([t['masks'][j] for t, (_, j) in zip(targets, indices)], dim=0)
    
-        # No need to upsample predictions as we are using normalized coordinates :)
-        # N x 1 x H x W
         src_masks = src_masks.unsqueeze(1) 
         target_masks = target_masks.unsqueeze(1).float()
  
         num_points = max(src_masks.shape[-2], src_masks.shape[-2] * src_masks.shape[-1] // self.mask_point_sample_ratio)   
  
         with torch.no_grad():
-            # sample point_coords
             point_coords = get_uncertain_point_coords_with_randomness(
                 src_masks,
                 lambda logits: calculate_uncertainty(logits),
@@ -441,7 +405,6 @@ class DEIMCriterion(nn.Module):
                 3,     
                 0.75,    
             )   
-            # get gt labels     
             point_labels = point_sample(
                 target_masks,
                 point_coords,
@@ -459,32 +422,27 @@ class DEIMCriterion(nn.Module):
             target_masks = target_masks.squeeze(1)   
             N, H, W = target_masks.shape
         
-            # 上采样target masks
             src_masks = F.interpolate(  
-                src_masks,  # [N, 1, Ht, Wt]
-                size=(H, W),  # 下采样到预测mask的尺寸    
+                src_masks,
+                size=(H, W),
                 mode='nearest'    
-            ).squeeze(1)  # [N, H, W]
+            ).squeeze(1)
 
-            # 创建边界框mask，只保留box内的区域     
-            box_masks = torch.zeros_like(target_masks)  # [N, Ht, Wt]     
+            box_masks = torch.zeros_like(target_masks)
   
-            target_boxes = torch.cat([t['boxes'][j] for t, (_, j) in zip(targets, indices)], dim=0)  # [N, 4] (cx, cy, w, h)
+            target_boxes = torch.cat([t['boxes'][j] for t, (_, j) in zip(targets, indices)], dim=0)
             for i in range(N):
                 cx, cy, w_box, h_box = target_boxes[i]
-                # 转换归一化坐标到像素坐标（在预测mask的尺寸上）
                 x1 = int((cx - w_box / 2) * W)  
                 y1 = int((cy - h_box / 2) * H)
                 x2 = int((cx + w_box / 2) * W)
                 y2 = int((cy + h_box / 2) * H)
     
-                # 确保坐标在有效范围内    
                 x1 = max(0, min(x1, W - 1))
                 y1 = max(0, min(y1, H - 1))
                 x2 = max(0, min(x2, W))
                 y2 = max(0, min(y2, H))
  
-                # 在box区域内设置为1
                 box_masks[i, y1:y2, x1:x2] = 1.0
  
             with torch.no_grad():
@@ -507,19 +465,16 @@ class DEIMCriterion(nn.Module):
         return losses  
     
     def _get_src_permutation_idx(self, indices):
-        # permute predictions following indices
         batch_idx = torch.cat([torch.full_like(src, i) for i, (src, _) in enumerate(indices)])
         src_idx = torch.cat([src for (src, _) in indices])     
         return batch_idx, src_idx
     
     def _get_tgt_permutation_idx(self, indices):     
-        # permute targets following indices
         batch_idx = torch.cat([torch.full_like(tgt, i) for i, (_, tgt) in enumerate(indices)])
         tgt_idx = torch.cat([tgt for (_, tgt) in indices])
         return batch_idx, tgt_idx   
     
     def _get_go_indices(self, indices, indices_aux_list):
-        """Get a matching union set across all decoder layers. """
         results = []
         for indices_aux in indices_aux_list:   
             indices = [(torch.cat([idx1[0], idx2[0]]), torch.cat([idx1[1], idx2[1]]))    
@@ -562,28 +517,19 @@ class DEIMCriterion(nn.Module):
         return loss_map[loss](outputs, targets, indices, num_boxes, **kwargs)   
 
     def forward(self, outputs, targets, **kwargs):    
-        """ This performs the loss computation.
-        Parameters:   
-             outputs: dict of tensors, see the output specification of the model for the format
-             targets: list of dicts, such that len(targets) == batch_size.
-                      The expected keys in each dict depends on the losses applied, see each loss' doc
-        """
         epoch = kwargs.get('epoch', 0)
         self.step = kwargs.get('step', 0)    
         self.global_step = kwargs.get('global_step', None)    
         self.epoch_step = kwargs.get('epoch_step', 1) 
   
-        # 处理Dynamic-Query的多batch问题 
         num_queries_list = outputs.get('num_queries_list', None)
         loss_filter = ['ccm', 'densitymap', 'densitycount', 'moe']  
         
         outputs_without_aux = {k: v for k, v in outputs.items() if 'aux' not in k}
 
-        # Retrieve the matching between the outputs of the last layer and the targets
         indices = self.matcher(outputs_without_aux, targets, epoch=epoch, num_queries_list=num_queries_list)['indices']   
         self._clear_cache()
 
-        # ---- WISE(1) 证据校准上下文(DN/SEED 段前清空; 键不存在或开关关 = 无影响) ----
         self._wise_ctx = None
         _E_wise = outputs.get('wise_evidence', None)
         if self.eamo_calib and _E_wise is not None and 'aux_outputs' in outputs:
@@ -593,7 +539,6 @@ class DEIMCriterion(nn.Module):
                           + [outputs['pred_boxes'].detach()],
             }  
 
-        # Get the matching union set across all decoder layers.
         if 'aux_outputs' in outputs:
             indices_aux_list, cached_indices, cached_indices_enc = [], [], []
             aux_outputs_list = outputs['aux_outputs'] 
@@ -617,17 +562,14 @@ class DEIMCriterion(nn.Module):
         else:
             assert 'aux_outputs' in outputs, ''
 
-        # Compute the average number of target boxes accross all nodes, for normalization purposes
         num_boxes = sum(len(t["labels"]) for t in targets) 
         num_boxes = torch.as_tensor([num_boxes], dtype=torch.float, device=next(iter(outputs.values())).device)
         if is_dist_available_and_initialized():  
             torch.distributed.all_reduce(num_boxes)  
         num_boxes = torch.clamp(num_boxes / get_world_size(), min=1).item()
 
-        # Compute all the requested losses, main loss     
         losses = {}
         for loss in self.losses:    
-            # TODO, indices and num_box are different from RT-DETRv2     
             use_uni_set = self.use_uni_set and (loss in ['boxes', 'local'])
             indices_in = indices_go if use_uni_set else indices
             num_boxes_in = num_boxes_go if use_uni_set else num_boxes 
@@ -636,19 +578,16 @@ class DEIMCriterion(nn.Module):
             l_dict = {k: l_dict[k] * self.weight_dict[k] for k in l_dict if k in self.weight_dict}     
             losses.update(l_dict)
 
-        # In case of auxiliary losses, we repeat this process with the output of each intermediate layer.
         if 'aux_outputs' in outputs:  
             for i, aux_outputs in enumerate(outputs['aux_outputs']):    
-                if 'local' in self.losses:      # only work for local loss  
+                if 'local' in self.losses:
                     aux_outputs['up'], aux_outputs['reg_scale'] = outputs['up'], outputs['reg_scale']
                 for loss in self.losses:
                     if loss in loss_filter and 'mask' not in loss:  
                         continue
-                    # TODO, indices and num_box are different from RT-DETRv2
                     use_uni_set = self.use_uni_set and (loss in ['boxes', 'local'])
                     indices_in = indices_go if use_uni_set else cached_indices[i]
                     if loss == 'mal' and self.eamo_o2m and self.training:
-                        # WISE(3): tiny 一对多辅助监督(仅分类路; 不进 go 并集, 框损失不变)
                         indices_in = wise_o2m_augment(
                             aux_outputs['pred_boxes'].detach(), targets, cached_indices[i],
                             self.eamo_o2m_k, self.eamo_o2m_iou, self.eamo_o2m_tiny)
@@ -663,13 +602,11 @@ class DEIMCriterion(nn.Module):
                     l_dict = {k + f'_aux_{i}': v for k, v in l_dict.items()}  
                     losses.update(l_dict)
 
-        # In case of auxiliary traditional head output at first decoder layer. just for dfine  
         if 'pre_outputs' in outputs:
             aux_outputs = outputs['pre_outputs']
             for loss in self.losses:
                 if loss in loss_filter or 'mask' in loss:
                     continue
-                # TODO, indices and num_box are different from RT-DETRv2   
                 use_uni_set = self.use_uni_set and (loss in ['boxes', 'local'])
                 indices_in = indices_go if use_uni_set else cached_indices[-1]
                 num_boxes_in = num_boxes_go if use_uni_set else num_boxes
@@ -680,7 +617,6 @@ class DEIMCriterion(nn.Module):
                 l_dict = {k + '_pre': v for k, v in l_dict.items()}
                 losses.update(l_dict)   
 
-        # In case of encoder auxiliary losses.
         if 'enc_aux_outputs' in outputs:
             assert 'enc_meta' in outputs, ''   
             class_agnostic = outputs['enc_meta']['class_agnostic'] 
@@ -697,7 +633,6 @@ class DEIMCriterion(nn.Module):
                 for loss in self.losses:
                     if loss in loss_filter: 
                         continue     
-                    # TODO, indices and num_box are different from RT-DETRv2    
                     use_uni_set = self.use_uni_set and (loss == 'boxes')     
                     indices_in = indices_go if use_uni_set else cached_indices_enc[i]
                     num_boxes_in = num_boxes_go if use_uni_set else num_boxes 
@@ -710,13 +645,8 @@ class DEIMCriterion(nn.Module):
             if class_agnostic: 
                 self.num_classes = orig_num_classes 
     
-        self._wise_ctx = None    # WISE(1) 只作用于 主/aux/pre/enc, SEED/DN 段不校准
+        self._wise_ctx = None
 
-        # In case of SEED sowing-supervision auxiliary losses (独立条目, 不进入 go 索引并集;
-        # 仅 DFINETransformer_SEED 训练时产出该键, 其余模型行为完全不变).
-        # 监督目标限定为小目标 GT (归一化 sqrt(w*h) < 0.0625, 640 输入约 <40px):
-        # 种子是 stride-4 细粒度候选, 若与全部尺度 GT 匹配, 会把种子分数教成
-        # "万物皆认领"的通胀分, 挤占解码席位、饿死大中目标。
         if 'seed_aux_outputs' in outputs:
             seed_targets = []
             for t in targets:
@@ -734,14 +664,13 @@ class DEIMCriterion(nn.Module):
                     l_dict = {k + f'_seed_{i}': v for k, v in l_dict.items()}
                     losses.update(l_dict)
 
-        # In case of cdn auxiliary losses.
         if 'dn_outputs' in outputs:
             assert 'dn_meta' in outputs, '' 
             indices_dn = self.get_cdn_matched_indices(outputs['dn_meta'], targets)
             dn_num_boxes = num_boxes * outputs['dn_meta']['dn_num_group']
 
             for i, aux_outputs in enumerate(outputs['dn_outputs']):   
-                if 'local' in self.losses:      # only work for local loss
+                if 'local' in self.losses:
                     aux_outputs['is_dn'] = True
                     aux_outputs['up'], aux_outputs['reg_scale'] = outputs['up'], outputs['reg_scale']    
                 for loss in self.losses:
@@ -753,7 +682,6 @@ class DEIMCriterion(nn.Module):
                     l_dict = {k + f'_dn_{i}': v for k, v in l_dict.items()}     
                     losses.update(l_dict)    
     
-            # In case of auxiliary traditional head output at first decoder layer, just for dfine
             if 'dn_pre_outputs' in outputs:  
                 aux_outputs = outputs['dn_pre_outputs']
                 for loss in self.losses:  
@@ -765,8 +693,6 @@ class DEIMCriterion(nn.Module):
                     l_dict = {k + '_dn_pre': v for k, v in l_dict.items()}   
                     losses.update(l_dict)
 
-        # For debugging Objects365 pre-train.
-        # WISE 心电图: 校准增量/残差门/o2m 追加量周期打印(落入 nohup 日志)
         if self.training and (self.eamo_calib or self.eamo_o2m):
             self._ws['img'] += len(targets)
             self._ws['it'] += 1
@@ -782,9 +708,6 @@ class DEIMCriterion(nn.Module):
   
     @torch.no_grad()
     def _wise_calibrated_values(self, outputs, targets, indices, ctx):
-        """WISE(1): q_hat = sg[q + lam*s*R*C*g_u*(1-q)]; 全程 no_grad, 仅作监督目标。
-        s 尺度门 / R 零基准可靠性 / C 查询-证据一致性 / g_u 跨层 IoU 残差不稳定门
-        (g_u 使已被特征侧创新修好的目标自动让路, 与 SERA/CFPE 不抢地)。"""
         idx = self._get_src_permutation_idx(indices)
         src_boxes = outputs['pred_boxes'][idx].detach().float()
         target_boxes = torch.cat([t['boxes'][j] for t, (_, j) in zip(targets, indices)], dim=0).float()
@@ -803,7 +726,6 @@ class DEIMCriterion(nn.Module):
         return q_hat
 
     def get_loss_meta_info(self, loss, outputs, targets, indices):
-        # ---- WISE(1): mal/vfl 的监督目标换为证据校准的 q_hat(ctx 为空时不介入) ----
         _ctx = getattr(self, '_wise_ctx', None)
         if _ctx is not None and loss in ('mal', 'vfl'):
             return {'values': self._wise_calibrated_values(outputs, targets, indices, _ctx)}
@@ -819,7 +741,6 @@ class DEIMCriterion(nn.Module):
             iou, _ = box_iou(src_boxes_xyxy, target_boxes_xyxy) 
             iou = torch.diag(iou) 
         elif self.boxes_weight_format == 'giou':    
-            # Keep historical numeric behavior for existing configs. 
             iou = torch.diag(generalized_box_iou(src_boxes_xyxy, target_boxes_xyxy))    
         else:
             iou = bbox_iou_aligned_xyxy(
@@ -838,8 +759,6 @@ class DEIMCriterion(nn.Module):
 
     @staticmethod    
     def get_cdn_matched_indices(dn_meta, targets):     
-        """get_cdn_matched_indices     
-        """
         dn_positive_idx, dn_num_group = dn_meta["dn_positive_idx"], dn_meta["dn_num_group"] 
         num_gts = [len(t['labels']) for t in targets] 
         device = targets[0]['labels'].device

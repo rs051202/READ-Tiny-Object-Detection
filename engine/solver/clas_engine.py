@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)  
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -10,8 +11,6 @@ from ..misc import (MetricLogger, SmoothedValue, reduce_dict)
  
 
 def train_one_epoch(model: nn.Module, criterion: nn.Module, dataloader, optimizer, ema, epoch, device):
-    """
-    """    
     model.train()
    
     metric_logger = MetricLogger(delimiter="  ")
@@ -50,8 +49,6 @@ def evaluate(model, criterion, dataloader, device):
     model.eval()     
 
     metric_logger = MetricLogger(delimiter="  ")
-    # metric_logger.add_meter('acc', SmoothedValue(window_size=1, fmt='{global_avg:.4f}')) 
-    # metric_logger.add_meter('loss', SmoothedValue(window_size=1, fmt='{value:.2f}'))
     metric_logger.add_meter('acc', SmoothedValue(window_size=1))  
     metric_logger.add_meter('loss', SmoothedValue(window_size=1))     
 

@@ -8,74 +8,23 @@ from . import mask as maskUtils
 import copy
 
 class COCOeval:
-    # Interface for evaluating detection on the Microsoft COCO dataset.
-    #
-    # The usage for CocoEval is as follows:
-    #  cocoGt=..., cocoDt=...       # load dataset and results
-    #  E = CocoEval(cocoGt,cocoDt); # initialize CocoEval object
-    #  E.params.recThrs = ...;      # set parameters as desired
-    #  E.evaluate();                # run per image evaluation
-    #  E.accumulate();              # accumulate per image results
-    #  E.summarize();               # display summary metrics of results
     # For example usage see evalDemo.m and http://mscoco.org/.
-    #
-    # The evaluation parameters are as follows (defaults in brackets):
-    #  imgIds     - [all] N img ids to use for evaluation
-    #  catIds     - [all] K cat ids to use for evaluation
-    #  iouThrs    - [.5:.05:.95] T=10 IoU thresholds for evaluation
-    #  recThrs    - [0:.01:1] R=101 recall thresholds for evaluation
-    #  areaRng    - [...] A=4 object area ranges for evaluation
-    #  maxDets    - [1 10 100] M=3 thresholds on max detections per image
-    #  iouType    - ['segm'] set iouType to 'segm', 'bbox' or 'keypoints'
-    #  iouType replaced the now DEPRECATED useSegm parameter.
-    #  useCats    - [1] if true use category labels for evaluation
-    # Note: if useCats=0 category labels are ignored as in proposal scoring.
-    # Note: multiple areaRngs [Ax2] and maxDets [Mx1] can be specified.
-    #
-    # evaluate(): evaluates detections on every image and every category and
-    # concats the results into the "evalImgs" with fields:
-    #  dtIds      - [1xD] id for each of the D detections (dt)
-    #  gtIds      - [1xG] id for each of the G ground truths (gt)
-    #  dtMatches  - [TxD] matching gt id at each IoU or 0
-    #  gtMatches  - [TxG] matching dt id at each IoU or 0
-    #  dtScores   - [1xD] confidence of each dt
-    #  gtIgnore   - [1xG] ignore flag for each gt
-    #  dtIgnore   - [TxD] ignore flag for each dt at each IoU
-    #
-    # accumulate(): accumulates the per-image, per-category evaluation
-    # results in "evalImgs" into the dictionary "eval" with fields:
-    #  params     - parameters used for evaluation
-    #  date       - date evaluation was performed
-    #  counts     - [T,R,K,A,M] parameter dimensions (see above)
-    #  precision  - [TxRxKxAxM] precision for every evaluation setting
-    #  recall     - [TxKxAxM] max recall for every evaluation setting
-    # Note: precision and recall==-1 for settings with no gt objects.
-    #
-    # See also coco, mask, pycocoDemo, pycocoEvalDemo
-    #
-    # Microsoft COCO Toolbox.      version 2.0
     # Data, paper, and tutorials available at:  http://mscoco.org/
     # Code written by Piotr Dollar and Tsung-Yi Lin, 2015.
     # Licensed under the Simplified BSD License [see coco/license.txt]
     def __init__(self, cocoGt=None, cocoDt=None, iouType='segm', using_tiny_metrice=False, using_vtiny_metrice=False, max_dets=100):
-        '''
-        Initialize CocoEval using coco APIs for gt and dt
-        :param cocoGt: coco object with ground truth annotations
-        :param cocoDt: coco object with detection results
-        :return: None
-        '''
         if not iouType:
             print('iouType not specified. use default iouType segm')
-        self.cocoGt   = cocoGt              # ground truth COCO API
-        self.cocoDt   = cocoDt              # detections COCO API
-        self.evalImgs = defaultdict(list)   # per-image per-category evaluation results [KxAxI] elements
-        self.eval     = {}                  # accumulated evaluation results
-        self._gts = defaultdict(list)       # gt for evaluation
-        self._dts = defaultdict(list)       # dt for evaluation
-        self.params = Params(iouType=iouType, using_tiny_metrice=using_tiny_metrice, using_vtiny_metrice=using_vtiny_metrice, max_dets=max_dets) # parameters
-        self._paramsEval = {}               # parameters for evaluation
-        self.stats = []                     # result summarization
-        self.ious = {}                      # ious between all gts and dts
+        self.cocoGt   = cocoGt
+        self.cocoDt   = cocoDt
+        self.evalImgs = defaultdict(list)
+        self.eval     = {}
+        self._gts = defaultdict(list)
+        self._dts = defaultdict(list)
+        self.params = Params(iouType=iouType, using_tiny_metrice=using_tiny_metrice, using_vtiny_metrice=using_vtiny_metrice, max_dets=max_dets)
+        self._paramsEval = {}
+        self.stats = []
+        self.ious = {}
         self.using_tiny_metrice = using_tiny_metrice
         self.using_vtiny_metrice = using_vtiny_metrice
         if not cocoGt is None:
@@ -89,7 +38,6 @@ class COCOeval:
         :return: None
         '''
         def _toMask(anns, coco):
-            # modify ann['segmentation'] by reference
             for ann in anns:
                 rle = coco.annToRLE(ann)
                 ann['segmentation'] = rle
@@ -101,34 +49,27 @@ class COCOeval:
             gts=self.cocoGt.loadAnns(self.cocoGt.getAnnIds(imgIds=p.imgIds))
             dts=self.cocoDt.loadAnns(self.cocoDt.getAnnIds(imgIds=p.imgIds))
 
-        # convert ground truth to mask if iouType == 'segm'
         if p.iouType == 'segm':
             _toMask(gts, self.cocoGt)
             _toMask(dts, self.cocoDt)
-        # set ignore flag
         for gt in gts:
             gt['ignore'] = gt['ignore'] if 'ignore' in gt else 0
             gt['ignore'] = 'iscrowd' in gt and gt['iscrowd']
             if p.iouType == 'keypoints':
                 gt['ignore'] = (gt['num_keypoints'] == 0) or gt['ignore']
-        self._gts = defaultdict(list)       # gt for evaluation
-        self._dts = defaultdict(list)       # dt for evaluation
+        self._gts = defaultdict(list)
+        self._dts = defaultdict(list)
         for gt in gts:
             self._gts[gt['image_id'], gt['category_id']].append(gt)
         for dt in dts:
             self._dts[dt['image_id'], dt['category_id']].append(dt)
-        self.evalImgs = defaultdict(list)   # per-image per-category evaluation results
-        self.eval     = {}                  # accumulated evaluation results
+        self.evalImgs = defaultdict(list)
+        self.eval     = {}
 
     def evaluate(self):
-        '''
-        Run per image evaluation on given images and store results (a list of dict) in self.evalImgs
-        :return: None
-        '''
         tic = time.time()
         print('Running per image evaluation...')
         p = self.params
-        # add backward compatibility if useSegm is specified in params
         if not p.useSegm is None:
             p.iouType = 'segm' if p.useSegm == 1 else 'bbox'
             print('useSegm (deprecated) is not None. Running {} evaluation'.format(p.iouType))
@@ -140,7 +81,6 @@ class COCOeval:
         self.params=p
 
         self._prepare()
-        # loop through images, area range, max detection number
         catIds = p.catIds if p.useCats else [-1]
 
         if p.iouType == 'segm' or p.iouType == 'bbox':
@@ -163,14 +103,9 @@ class COCOeval:
         print('DONE (t={:0.2f}s).'.format(toc-tic))
     
     def evaluate_(self):
-        '''
-        Run per image evaluation on given images and store results (a list of dict) in self.evalImgs
-        :return: None
-        '''
         tic = time.time()
         print('Running per image evaluation...')
         p = self.params
-        # add backward compatibility if useSegm is specified in params
         if not p.useSegm is None:
             p.iouType = 'segm' if p.useSegm == 1 else 'bbox'
             print('useSegm (deprecated) is not None. Running {} evaluation'.format(p.iouType))
@@ -182,7 +117,6 @@ class COCOeval:
         self.params=p
 
         self._prepare()
-        # loop through images, area range, max detection number
         catIds = p.catIds if p.useCats else [-1]
 
         if p.iouType == 'segm' or p.iouType == 'bbox':
@@ -230,30 +164,25 @@ class COCOeval:
         else:
             raise Exception('unknown iouType for iou computation')
 
-        # compute iou between each dt and gt region
         iscrowd = [int(o['iscrowd']) for o in gt]
         ious = maskUtils.iou(d,g,iscrowd)
         return ious
 
     def computeOks(self, imgId, catId):
         p = self.params
-        # dimention here should be Nxm
         gts = self._gts[imgId, catId]
         dts = self._dts[imgId, catId]
         inds = np.argsort([-d['score'] for d in dts], kind='mergesort')
         dts = [dts[i] for i in inds]
         if len(dts) > p.maxDets[-1]:
             dts = dts[0:p.maxDets[-1]]
-        # if len(gts) == 0 and len(dts) == 0:
         if len(gts) == 0 or len(dts) == 0:
             return []
         ious = np.zeros((len(dts), len(gts)))
         sigmas = p.kpt_oks_sigmas
         vars = (sigmas * 2)**2
         k = len(sigmas)
-        # compute oks between each detection and ground truth object
         for j, gt in enumerate(gts):
-            # create bounds for ignore regions(double the gt bbox)
             g = np.array(gt['keypoints'])
             xg = g[0::3]; yg = g[1::3]; vg = g[2::3]
             k1 = np.count_nonzero(vg > 0)
@@ -264,11 +193,9 @@ class COCOeval:
                 d = np.array(dt['keypoints'])
                 xd = d[0::3]; yd = d[1::3]
                 if k1>0:
-                    # measure the per-keypoint distance if keypoints visible
                     dx = xd - xg
                     dy = yd - yg
                 else:
-                    # measure minimum distance to keypoints in (x0,y0) & (x1,y1)
                     z = np.zeros((k))
                     dx = np.max((z, x0-xd),axis=0)+np.max((z, xd-x1),axis=0)
                     dy = np.max((z, y0-yd),axis=0)+np.max((z, yd-y1),axis=0)
@@ -279,10 +206,6 @@ class COCOeval:
         return ious
 
     def evaluateImg(self, imgId, catId, aRng, maxDet):
-        '''
-        perform evaluation for single category and image
-        :return: dict (single image results)
-        '''
         p = self.params
         if p.useCats:
             gt = self._gts[imgId,catId]
@@ -299,13 +222,11 @@ class COCOeval:
             else:
                 g['_ignore'] = 0
 
-        # sort dt highest score first, sort gt ignore last
         gtind = np.argsort([g['_ignore'] for g in gt], kind='mergesort')
         gt = [gt[i] for i in gtind]
         dtind = np.argsort([-d['score'] for d in dt], kind='mergesort')
         dt = [dt[i] for i in dtind[0:maxDet]]
         iscrowd = [int(o['iscrowd']) for o in gt]
-        # load computed ious
         ious = self.ious[imgId, catId][:, gtind] if len(self.ious[imgId, catId]) > 0 else self.ious[imgId, catId]
 
         T = len(p.iouThrs)
@@ -318,32 +239,24 @@ class COCOeval:
         if not len(ious)==0:
             for tind, t in enumerate(p.iouThrs):
                 for dind, d in enumerate(dt):
-                    # information about best match so far (m=-1 -> unmatched)
                     iou = min([t,1-1e-10])
                     m   = -1
                     for gind, g in enumerate(gt):
-                        # if this gt already matched, and not a crowd, continue
                         if gtm[tind,gind]>0 and not iscrowd[gind]:
                             continue
-                        # if dt matched to reg gt, and on ignore gt, stop
                         if m>-1 and gtIg[m]==0 and gtIg[gind]==1:
                             break
-                        # continue to next gt unless better match made
                         if ious[dind,gind] < iou:
                             continue
-                        # if match successful and best so far, store appropriately
                         iou=ious[dind,gind]
                         m=gind
-                    # if match made store id of match for both dt and gt
                     if m ==-1:
                         continue
                     dtIg[tind,dind] = gtIg[m]
                     dtm[tind,dind]  = gt[m]['id']
                     gtm[tind,m]     = d['id']
-        # set unmatched detections outside of area range to ignore
         a = np.array([d['area']<aRng[0] or d['area']>aRng[1] for d in dt]).reshape((1, len(dt)))
         dtIg = np.logical_or(dtIg, np.logical_and(dtm==0, np.repeat(a,T,0)))
-        # store results for given image and category
         return {
                 'image_id':     imgId,
                 'category_id':  catId,
@@ -359,16 +272,10 @@ class COCOeval:
             }
 
     def accumulate(self, p = None):
-        '''
-        Accumulate per image evaluation results and store the result in self.eval
-        :param p: input params for evaluation
-        :return: None
-        '''
         print('Accumulating evaluation results...')
         tic = time.time()
         if not self.evalImgs:
             print('Please run evaluate() first')
-        # allows input customized parameters
         if p is None:
             p = self.params
         p.catIds = p.catIds if p.useCats == 1 else [-1]
@@ -377,25 +284,22 @@ class COCOeval:
         K           = len(p.catIds) if p.useCats else 1
         A           = len(p.areaRng)
         M           = len(p.maxDets)
-        precision   = -np.ones((T,R,K,A,M)) # -1 for the precision of absent categories
+        precision   = -np.ones((T,R,K,A,M))
         recall      = -np.ones((T,K,A,M))
         scores      = -np.ones((T,R,K,A,M))
 
-        # create dictionary for future indexing
         _pe = self._paramsEval
         catIds = _pe.catIds if _pe.useCats else [-1]
         setK = set(catIds)
         setA = set(map(tuple, _pe.areaRng))
         setM = set(_pe.maxDets)
         setI = set(_pe.imgIds)
-        # get inds to evaluate
         k_list = [n for n, k in enumerate(p.catIds)  if k in setK]
         m_list = [m for n, m in enumerate(p.maxDets) if m in setM]
         a_list = [n for n, a in enumerate(map(lambda x: tuple(x), p.areaRng)) if a in setA]
         i_list = [n for n, i in enumerate(p.imgIds)  if i in setI]
         I0 = len(_pe.imgIds)
         A0 = len(_pe.areaRng)
-        # retrieve E at each category, area range, and max number of detections
         for k, k0 in enumerate(k_list):
             Nk = k0*A0*I0
             for a, a0 in enumerate(a_list):
@@ -407,8 +311,6 @@ class COCOeval:
                         continue
                     dtScores = np.concatenate([e['dtScores'][0:maxDet] for e in E])
 
-                    # different sorting method generates slightly different results.
-                    # mergesort is used to be consistent as Matlab implementation.
                     inds = np.argsort(-dtScores, kind='mergesort')
                     dtScoresSorted = dtScores[inds]
 
@@ -437,8 +339,6 @@ class COCOeval:
                         else:
                             recall[t,k,a,m] = 0
 
-                        # numpy is slow without cython optimization for accessing elements
-                        # use python array gets significant speed improvement
                         pr = pr.tolist(); q = q.tolist()
 
                         for i in range(nd-1, 0, -1):
@@ -466,10 +366,6 @@ class COCOeval:
         print('DONE (t={:0.2f}s).'.format( toc-tic))
 
     def summarize(self):
-        '''
-        Compute and display summary metrics for evaluation results.
-        Note this functin can *only* be applied on the default parameter setting
-        '''
         def _summarize( ap=1, iouThr=None, areaRng='all', maxDets=100 ):
             p = self.params
             iStr = ' {:<18} {} @[ IoU={:<9} | area={:>6s} | maxDets={:>3d} ] = {:0.3f}'
@@ -481,15 +377,12 @@ class COCOeval:
             aind = [i for i, aRng in enumerate(p.areaRngLbl) if aRng == areaRng]
             mind = [i for i, mDet in enumerate(p.maxDets) if mDet == maxDets]
             if ap == 1:
-                # dimension of precision: [TxRxKxAxM]
                 s = self.eval['precision']
-                # IoU
                 if iouThr is not None:
                     t = np.where(iouThr == p.iouThrs)[0]
                     s = s[t]
                 s = s[:,:,:,aind,mind]
             else:
-                # dimension of recall: [TxKxAxM]
                 s = self.eval['recall']
                 if iouThr is not None:
                     t = np.where(iouThr == p.iouThrs)[0]
@@ -591,7 +484,6 @@ class COCOeval:
         merged_img_ids = np.array(merged_img_ids)
         merged_eval_imgs = np.concatenate(merged_eval_imgs, 2)
 
-        # keep only unique (and in sorted order) images
         merged_img_ids, idx = np.unique(merged_img_ids, return_index=True)
         merged_eval_imgs = merged_eval_imgs[..., idx]
 
@@ -612,38 +504,31 @@ class COCOeval:
         results_per_category = []
         for idx, cat_id in enumerate(cat_ids):
             t = []
-            # area range index 0: all area ranges
-            # max dets index -1: typically 100 per image
             nm = self.cocoGt.cats[cat_id]
             precision = precisions[:, :, idx, 0, -1]
             precision = precision[precision > -1]
             if precision.size:
                 ap = np.mean(precision)
             else:
-                # ap = float('nan')
                 ap = -1
             t.append(f'{nm["name"]}')
             t.append(f'{round(ap, 3)}')
 
-            # indexes of IoU  @50 and @75
             for iou in [0, 5]:
                 precision = precisions[iou, :, idx, 0, -1]
                 precision = precision[precision > -1]
                 if precision.size:
                     ap = np.mean(precision)
                 else:
-                    # ap = float('nan')
                     ap = -1
                 t.append(f'{round(ap, 3)}')
 
-            # indexes of area of small, median and large
             for area in ([1, 2, 3, 4, 5] if self.using_vtiny_metrice else [1, 2, 3, 4] if self.using_tiny_metrice else [1, 2, 3]):
                 precision = precisions[:, :, idx, area, -1]
                 precision = precision[precision > -1]
                 if precision.size:
                     ap = np.mean(precision)
                 else:
-                    # ap = float('nan')
                     ap = -1
                 t.append(f'{round(ap, 3)}')
             results_per_category.append(list(t))
@@ -654,13 +539,9 @@ class COCOeval:
         self.summarize()
 
 class Params:
-    '''
-    Params for coco evaluation api
-    '''
     def setDetParams(self):
         self.imgIds = []
         self.catIds = []
-        # np.arange causes trouble.  the data point on arange is slightly larger than the true value
         self.iouThrs = np.linspace(.5, 0.95, int(np.round((0.95 - .5) / .05)) + 1, endpoint=True)
         self.recThrs = np.linspace(.0, 1.00, int(np.round((1.00 - .0) / .01)) + 1, endpoint=True)
         self.maxDets = [1, 10, self.max_dets]
@@ -678,7 +559,6 @@ class Params:
     def setKpParams(self):
         self.imgIds = []
         self.catIds = []
-        # np.arange causes trouble.  the data point on arange is slightly larger than the true value
         self.iouThrs = np.linspace(.5, 0.95, int(np.round((0.95 - .5) / .05)) + 1, endpoint=True)
         self.recThrs = np.linspace(.0, 1.00, int(np.round((1.00 - .0) / .01)) + 1, endpoint=True)
         self.maxDets = [20]
@@ -698,5 +578,4 @@ class Params:
         else:
             raise Exception('iouType not supported')
         self.iouType = iouType
-        # useSegm is deprecated
         self.useSegm = None

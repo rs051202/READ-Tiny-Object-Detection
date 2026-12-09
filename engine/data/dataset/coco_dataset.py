@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved    
 Mostly copy-paste from https://github.com/pytorch/vision/blob/13b35ff/references/detection/coco_utils.py     
@@ -21,7 +22,7 @@ from torchvision.datasets.vision import VisionDataset
 
 torchvision.disable_beta_transforms_warning()  
 Image.MAX_IMAGE_PIXELS = None
-NUM_THREADS = min(8, max(1, os.cpu_count() - 1))  # number of YOLO multiprocessing threads
+NUM_THREADS = min(8, max(1, os.cpu_count() - 1))
 LOCAL_RANK = int(os.getenv("LOCAL_RANK", -1))  # https://pytorch.org/docs/stable/elastic/run.html
      
 __all__ = ['CocoDetection']    
@@ -48,12 +49,12 @@ class CocoDetection_Cache(torchvision.datasets.CocoDetection):
         self.ims, self.labs = {i:None for i in self.ids}, {i:None for i in self.ids}     
   
         if self.ram_cache and self.check_cache_ram():    
-            b, gb = 0, 1 << 30  # bytes of cached images, bytes per gigabytes 
+            b, gb = 0, 1 << 30
             with ThreadPool(NUM_THREADS) as pool:
                 results = pool.imap(self.load_image_and_label_from_coco, self.ids)   
                 pbar = tqdm.tqdm(enumerate(results), total=self.ni, disable=LOCAL_RANK > 0) 
                 for i, x in pbar:
-                    d_id, d_ims, d_labs = x  # im, hw_orig, hw_resized = load_image(self, i)
+                    d_id, d_ims, d_labs = x
                     b += np.array(self.ims[d_id]).nbytes  
                     pbar.desc = f"Caching images ({b / gb:.1f}GB Ram" 
                 pbar.close()     
@@ -68,68 +69,53 @@ class CocoDetection_Cache(torchvision.datasets.CocoDetection):
             im = Image.open(os.path.join(self.root, path)).convert("RGB")  
             im = np.array(im) 
   
-            h0, w0 = im.shape[:2]  # orig hw
-            # resize long side to imgsz while maintaining aspect ratio   
-            r = self.cache_imgsz / max(h0, w0)  # ratio
-            if r != 1:  # if sizes are not equal
+            h0, w0 = im.shape[:2]
+            r = self.cache_imgsz / max(h0, w0)
+            if r != 1:
                 w, h = (min(math.ceil(w0 * r), self.cache_imgsz), min(math.ceil(h0 * r), self.cache_imgsz))   
                 im = cv2.resize(im, (w, h), interpolation=cv2.INTER_LINEAR)
      
-                # ✅ 更新 COCO 内部的图像尺寸信息
                 img_id = im_info['id'] 
-                # 方法1: 直接修改 imgs 字典
                 self.coco.imgs[img_id]['width'] = w 
                 self.coco.imgs[img_id]['height'] = h
   
-            # 对 label 进行缩放
             for ann in label:
-                # 缩放边界框
                 if 'bbox' in ann:     
                     bbox = ann['bbox']  
                     ann['bbox'] = [     
-                        bbox[0] * r,  # x   
-                        bbox[1] * r,  # y 
-                        bbox[2] * r,  # width   
-                        bbox[3] * r   # height 
+                        bbox[0] * r,
+                        bbox[1] * r,
+                        bbox[2] * r,
+                        bbox[3] * r
                     ] 
                 
-                # 缩放实例分割标注
                 if 'segmentation' in ann:   
                     seg = ann['segmentation']
      
-                    # 情况1: Polygon 格式 (list of lists)
                     if isinstance(seg, list):
                         scaled_seg = []  
                         for poly in seg:   
-                            # poly 是 [x1, y1, x2, y2, ..., xn, yn] 格式
                             scaled_poly = []
                             for j in range(0, len(poly), 2):
-                                scaled_poly.append(poly[j] * r)      # x 坐标 
-                                scaled_poly.append(poly[j+1] * r)    # y 坐标   
+                                scaled_poly.append(poly[j] * r)
+                                scaled_poly.append(poly[j+1] * r)
                             scaled_seg.append(scaled_poly) 
                         ann['segmentation'] = scaled_seg 
     
-                    # 情况2: RLE 格式 (dict with 'counts' and 'size')
                     elif isinstance(seg, dict) and 'counts' in seg:
-                        # RLE 需要解码、缩放、再编码
                         from pycocoeval import mask as mask_util
  
-                        # 解码 RLE 到二值 mask  
-                        mask = mask_util.decode(seg)  # (h0, w0)
+                        mask = mask_util.decode(seg)
      
-                        # 缩放 mask 
                         mask_resized = cv2.resize(
                             mask,     
-                            (w, h),  # 注意 cv2.resize 是 (width, height)     
+                            (w, h),
                             interpolation=cv2.INTER_NEAREST
                         )   
                         
-                        # 重新编码为 RLE  
-                        # 确保是 Fortran 顺序（列优先）     
                         mask_resized = np.asfortranarray(mask_resized.astype(np.uint8))     
                         ann['segmentation'] = mask_util.encode(mask_resized)    
                 
-                # 缩放面积
                 if 'area' in ann:    
                     ann['area'] = ann['area'] * (r ** 2) 
     
@@ -139,16 +125,15 @@ class CocoDetection_Cache(torchvision.datasets.CocoDetection):
         return i, self.ims[i], self.labs[i]    
      
     def check_cache_ram(self, safety_margin=0.5): 
-            """Check image caching requirements vs available memory."""
-            b, gb = 0, 1 << 30  # bytes of cached images, bytes per gigabytes
-            n = min(self.ni, 30)  # extrapolate from 30 random images
+            b, gb = 0, 1 << 30
+            n = min(self.ni, 30)
             for _ in range(n): 
-                im = cv2.imread(os.path.join(self.root, self.coco.loadImgs(random.choice(self.ids))[0]["file_name"]))  # sample image   
-                ratio = self.cache_imgsz / max(im.shape[0], im.shape[1])  # max(h, w)  # ratio 
+                im = cv2.imread(os.path.join(self.root, self.coco.loadImgs(random.choice(self.ids))[0]["file_name"]))
+                ratio = self.cache_imgsz / max(im.shape[0], im.shape[1])
                 b += im.nbytes * ratio**2   
-            mem_required = b * self.ni / n * (1 + safety_margin)  # GB required to cache dataset into RAM 
+            mem_required = b * self.ni / n * (1 + safety_margin)
             mem = psutil.virtual_memory()
-            cache = mem_required < mem.available  # to cache or not to cache, that is the question     
+            cache = mem_required < mem.available
             if not cache:    
                 print(   
                     f'{mem_required / gb:.1f}GB RAM required to cache images ' 
@@ -173,7 +158,6 @@ class CocoDetection_Cache(torchvision.datasets.CocoDetection):
         return image, target
      
 @register()  
-# class CocoDetection(torchvision.datasets.CocoDetection, DetDataset):
 class CocoDetection(CocoDetection_Cache, DetDataset):
     __inject__ = ['transforms', ]
     __share__ = ['remap_mscoco_category', 'cache_imgsz', 'ram_cache', 'num_classes', 'text_cache_file']     
@@ -191,7 +175,6 @@ class CocoDetection(CocoDetection_Cache, DetDataset):
         text_cache_file: Optional[str] = None,
     ):
         super(CocoDetection, self).__init__(img_folder, ann_file, cache_imgsz=cache_imgsz, ram_cache=ram_cache)
-        # super(CocoDetection, self).__init__(img_folder, ann_file)    
         self._transforms = transforms     
         self.prepare = ConvertCocoPolysToMask(return_masks)  
         self.img_folder = img_folder     
@@ -207,8 +190,6 @@ class CocoDetection(CocoDetection_Cache, DetDataset):
         if self.num_classes is None:
             return  
    
-        # When remapping to contiguous labels is enabled, downstream class space is    
-        # determined by the remapping table instead of raw json category ids.  
         if self.remap_mscoco_category:
             return    
 
@@ -334,20 +315,18 @@ class CocoDetection(CocoDetection_Cache, DetDataset):
   
 def convert_coco_poly_to_mask(segmentations, height, width):     
     masks = []    
-    valid_mask_flags = []  # 记录哪些 mask 是有效的     
+    valid_mask_flags = []
      
     for polygons in segmentations:
         if not polygons:
-            # 空标注，创建全零掩码 
             valid_mask_flags.append(False)
             masks.append(torch.zeros((height, width), dtype=torch.uint8))
             continue    
 
-        # 检查 polygon 格式是否有效
         if isinstance(polygons, list):  
             is_valid = False   
             for poly in polygons:
-                if isinstance(poly, list) and len(poly) >= 6:  # 至少3个点 
+                if isinstance(poly, list) and len(poly) >= 6:
                     is_valid = True
                     break    
             
@@ -357,9 +336,6 @@ def convert_coco_poly_to_mask(segmentations, height, width):
                 continue
  
         try:
-            # import pycocoeval.mask as coco_mask
-            # rles = coco_mask.frPyObjects(polygons, height, width)
-            # mask = coco_mask.decode(rles) 
 
             mask = np.zeros((height, width), dtype=np.uint8)
             for polygon in polygons: 
@@ -371,7 +347,6 @@ def convert_coco_poly_to_mask(segmentations, height, width):
             mask = torch.as_tensor(mask, dtype=torch.uint8)
             mask = mask.any(dim=2)   
  
-            # 检查 mask 是否全为0（无效mask）
             if mask.sum() == 0:
                 valid_mask_flags.append(False)   
             else: 
@@ -404,7 +379,6 @@ class ConvertCocoPolysToMask(object):
         anno = [obj for obj in anno if 'iscrowd' not in obj or obj['iscrowd'] == 0]
 
         boxes = [obj["bbox"] for obj in anno] 
-        # guard against no boxes via resizing
         boxes = torch.as_tensor(boxes, dtype=torch.float32).reshape(-1, 4)
         boxes[:, 2:] += boxes[:, :2]
         boxes[:, 0::2].clamp_(min=0, max=w)   
@@ -431,7 +405,6 @@ class ConvertCocoPolysToMask(object):
                 keypoints = keypoints.view(num_keypoints, -1, 3)     
 
         keep = (boxes[:, 3] > boxes[:, 1]) & (boxes[:, 2] > boxes[:, 0]) 
-        # 如果需要返回 masks，额外过滤掉没有有效 segmentation 的目标
         if self.return_masks:
             keep = keep & valid_mask_flags  
         boxes = boxes[keep]
@@ -450,14 +423,12 @@ class ConvertCocoPolysToMask(object):
         if keypoints is not None:
             target["keypoints"] = keypoints
 
-        # for conversion to coco api
         area = torch.tensor([obj["area"] for obj in anno])
         iscrowd = torch.tensor([obj["iscrowd"] if "iscrowd" in obj else 0 for obj in anno])
         target["area"] = area[keep]  
         target["iscrowd"] = iscrowd[keep]
   
         target["orig_size"] = torch.as_tensor([int(w), int(h)])    
-        # target["size"] = torch.as_tensor([int(w), int(h)])  
 
         return image, target  
      

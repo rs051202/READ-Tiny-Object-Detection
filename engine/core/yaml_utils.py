@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """   
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright(c) 2023 lyuwenyu. All Rights Reserved. 
@@ -22,8 +23,6 @@ INCLUDE_KEY = '__include__'
 
 
 def load_config(file_path, cfg=None):  
-    """load config
-    """  
     if cfg is None:
         cfg = {}  
     
@@ -63,8 +62,6 @@ def load_config(file_path, cfg=None):
     
    
 def merge_dict(dct, another_dct, inplace=True) -> Dict: 
-    """merge another_dct into dct 
-    """
     def _merge(dct, another) -> Dict:
         for k in another:
             if (k in dct and isinstance(dct[k], dict) and isinstance(another[k], dict)): 
@@ -88,10 +85,6 @@ def dictify(s: str, v: Any) -> Dict:
 
   
 def parse_cli(nargs: List[str]) -> Dict:
-    """
-    parse command-line arguments
-        convert `a.c=3 b=10` to `{'a': {'c': 3}, 'b': 10}`
-    """
     cfg = {}   
     if nargs is None or len(nargs) == 0:  
         return cfg
@@ -107,20 +100,6 @@ def parse_cli(nargs: List[str]) -> Dict:
   
 
 def merge_config(cfg, another_cfg=GLOBAL_CONFIG, inplace: bool=False, overwrite: bool=False):  
-    """
-    Merge another_cfg into cfg, return the merged config
-
-    Example:
- 
-        cfg1 = load_config('./dfine_r18vd_6x_coco.yml')  
-        cfg1 = merge_config(cfg, inplace=True) 
-
-        cfg2 = load_config('./dfine_r50vd_6x_coco.yml') 
-        cfg2 = merge_config(cfg2, inplace=True)     
-
-        model1 = create(cfg1['model'], cfg1) 
-        model2 = create(cfg2['model'], cfg2)
-    """
     def _merge(dct, another):   
         for k in another:
             if k not in dct:   

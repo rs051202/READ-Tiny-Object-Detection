@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """ 
 DEIM: DETR with Improved Matching for Fast Convergence
 Copyright (c) 2024 The DEIM Authors. All Rights Reserved.  
@@ -80,27 +81,24 @@ class Compose(T.Compose):
         policy_ops = self.policy['ops']
         policy_epoch = self.policy['epoch']
     
-        if isinstance(policy_epoch, list) and len(policy_epoch) == 3:     # 4-stages  
+        if isinstance(policy_epoch, list) and len(policy_epoch) == 3:
             if policy_epoch[0] <= cur_epoch < policy_epoch[1]: 
-                with_mosaic = random.random() <= self.mosaic_prob       # Probility for Mosaic     
+                with_mosaic = random.random() <= self.mosaic_prob
             else:
                 with_mosaic = False 
             for transform in self.transforms:    
-                # TODO print the transform to get the order
-                if (type(transform).__name__ in policy_ops and cur_epoch < policy_epoch[0]):   # first stage: NoAug
+                if (type(transform).__name__ in policy_ops and cur_epoch < policy_epoch[0]):
                     pass
-                elif (type(transform).__name__ in policy_ops and cur_epoch >= policy_epoch[-1]):    # last stage: NoAug     
+                elif (type(transform).__name__ in policy_ops and cur_epoch >= policy_epoch[-1]):
                     pass
                 else:
-                    # Using Mosaic for [policy_epoch[0], policy_epoch[1]] with probability
                     if (type(transform).__name__ == 'Mosaic' and not with_mosaic):   
                         pass   
-                    # Mosaic and Zoomout/IoUCrop can not be co-existed in the same sample 
                     elif (type(transform).__name__ == 'RandomZoomOut' or type(transform).__name__ == 'RandomIoUCrop') and with_mosaic:      
                         pass
                     else:    
                         sample = transform(sample)  
-        else:   # the default data scheduler
+        else:
             for transform in self.transforms: 
                 if type(transform).__name__ in policy_ops and cur_epoch >= policy_epoch: 
                     pass

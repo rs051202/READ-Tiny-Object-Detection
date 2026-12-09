@@ -2,7 +2,6 @@ import torch
 
      
 def normalize_tensor_minmax_per_sample(tensor: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
-    """Normalize per sample with clamp-only for unit-range data and /255 otherwise."""    
     if not torch.is_tensor(tensor):
         raise TypeError(f"Expected torch.Tensor, got {type(tensor)}")
      

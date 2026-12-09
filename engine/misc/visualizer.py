@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """"   
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright(c) 2023 lyuwenyu. All Rights Reserved. 
@@ -39,7 +40,6 @@ def draw_bounding_boxes(
     else:  
         txt_font = ImageFont.truetype(font=font, size=font_size or 10)
    
-    # Handle Grayscale images
     if image.size(0) == 1:
         image = torch.tile(image, (3, 1, 1))
 
@@ -81,7 +81,6 @@ colors_hex = [
 ]
      
 def hex2rgb(h):
-    """Converts hex color codes to RGB values (i.e. default PIL order)."""
     return tuple(int(h[1 + i : 1 + i + 2], 16) for i in (0, 2, 4))
 
 colors = [hex2rgb(i) for i in colors_hex] * 5     
@@ -95,8 +94,6 @@ def box_cxcywh_to_xyxy(x):
 @TryExcept('WARNING ⚠️ plot_sample failed.')  # known issue https://github.com/ultralytics/yolov5/issues/5395    
 @plt_settings()
 def plot_sample(data, category2name, output_dir, coco2category=None):
-    """for coco dataset/dataloader     
-    """
     from torchvision.transforms.v2 import functional as F     
     images, targets = data
     sample_num = images.size(0)
@@ -132,28 +129,23 @@ def plot_sample(data, category2name, output_dir, coco2category=None):
         else:  
             labels_name = [category2name[int(cls_id)] for cls_id in target['labels']] 
     
-        # --- draw masks on image first ---
         if "masks" in target:
-            masks = target["masks"]  # (N, H, W)   
+            masks = target["masks"]
             masks = masks.to(image.device)
 
             image_np = image.clone().permute(1, 2, 0).cpu().numpy()     
      
-            # overlay each mask
             for m in masks:  
                 mask = m.cpu().numpy().astype(np.uint8)
     
-                # random color   
                 color = np.array([255, 0, 0], dtype=np.uint8)  
 
-                # overlay (alpha blending) 
                 alpha = 0.45   
                 colored_mask = color.reshape(1,1,3)  
                 image_np = np.where(mask[:,:,None] == 1,    
                                     image_np * (1-alpha) + colored_mask * alpha,
                                     image_np)
  
-            # convert back to tensor
             image = torch.from_numpy(image_np.astype(np.uint8)).permute(2,0,1) 
 
         annotated_image = draw_bounding_boxes(image, boxes, labels_id, labels_name, colors=colors, width=3, font_size=3)

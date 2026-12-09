@@ -1,6 +1,3 @@
-"""
-Multimodal Mosaic for RGB + NPY samples.
-"""    
 
 import random  
 

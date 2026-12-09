@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """     
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -19,14 +20,12 @@ __all__ = ['BaseConfig', ]
      
 
 class BaseConfig(object): 
-    # TODO property     
 
     def __init__(self) -> None:   
         super().__init__()   
   
         self.task :str = None
      
-        # instance / function
         self._model :nn.Module = None 
         self._postprocessor :nn.Module = None 
         self._criterion :nn.Module = None
@@ -43,7 +42,6 @@ class BaseConfig(object):
         self._evaluator :Callable[[nn.Module, DataLoader, str], ] = None     
         self._writer: SummaryWriter = None
 
-        # dataset 
         self.num_workers :int = 0 
         self.batch_size :int = None
         self._train_batch_size :int = None    
@@ -51,7 +49,6 @@ class BaseConfig(object):
         self._train_shuffle: bool = None 
         self._val_shuffle: bool = None 
     
-        # runtime
         self.resume :str = None 
         self.tuning :str = None
         self.path : str = None
@@ -59,7 +56,6 @@ class BaseConfig(object):
         self.epoches :int = None     
         self.last_epoch :int = -1
 
-        # new_add for support self-defined cosine FIXME  
         self.lrsheduler: str = None
         self.lr_gamma: float = None
         self.no_aug_epoch: int = None
@@ -83,13 +79,11 @@ class BaseConfig(object):
         self.device :str = ''
         self.verbose_type :str = 'origin'     
 
-        # cache
         self.cache_imgsz : int = 640
         self.ram_cache : bool = False  
 
         self.yolo_metrice : bool = False
 
-        # ----------------- distill start -----------------   
         
         self.prune_model : bool = False     
         self.kd_loss_type: str = None
@@ -104,7 +98,6 @@ class BaseConfig(object):
         self.feature_loss_type: str = 'cwd'
         self.feature_loss_ratio: float = 1.0
     
-        # ----------------- distill end -----------------
 
     @property
     def model(self, ) -> nn.Module:

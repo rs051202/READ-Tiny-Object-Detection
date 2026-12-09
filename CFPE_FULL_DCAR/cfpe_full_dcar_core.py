@@ -7,7 +7,6 @@ __all__ = ["CFPEFullDCARCore", "DetailConflictAwareSemanticComplement", "count_t
 
 
 def _gn(c: int) -> nn.GroupNorm:
-    # 32 groups when possible; falls back to a valid divisor.
     for g in (32, 16, 8, 4, 2, 1):
         if c % g == 0:
             return nn.GroupNorm(g, c)
@@ -28,7 +27,6 @@ class ConvGNAct(nn.Sequential):
 
 
 class LayerScale2d(nn.Module):
-    """Per-channel small residual scale. Small init protects the CFPE anchor."""
     def __init__(self, c: int, init: float):
         super().__init__()
         self.gamma = nn.Parameter(torch.full((1, c, 1, 1), float(init)))
@@ -38,11 +36,6 @@ class LayerScale2d(nn.Module):
 
 
 class P2DetailReconstruction(nn.Module):
-    """
-    P2 -> P3 complementary reconstruction.
-    P2 content is used, not SERA.last_evidence, so this is representation complement
-    rather than a second evidence-allocation gate.
-    """
     def __init__(self, p2_channels=96, dim=256, init_scale=0.025):
         super().__init__()
         self.down = nn.Sequential(
@@ -71,11 +64,6 @@ class P2DetailReconstruction(nn.Module):
 
 
 class MorphologySupportBank(nn.Module):
-    """
-    Compact + elongated + extended + dilated support bank for P3.
-    Inspired by the useful mechanism family in the user's module library
-    (multi-kernel / H-V morphology), but implemented independently here.
-    """
     def __init__(self, dim=256, router_hidden=64, init_scale=0.02):
         super().__init__()
         self.b0 = nn.Sequential(
@@ -115,7 +103,6 @@ class MorphologySupportBank(nn.Module):
     def forward(self, x):
         bs = [self.b0(x), self.bh(x), self.bl(x), self.bd(x)]
         w = torch.softmax(self.router(x), dim=1)
-        # Route each support, but also retain concatenated branch diversity before mixing.
         routed = [b * w[:, i:i+1] for i, b in enumerate(bs)]
         delta = self.mix(torch.cat(routed, dim=1))
         self.last_route = w.detach().mean(dim=(0, 2, 3))
@@ -123,10 +110,6 @@ class MorphologySupportBank(nn.Module):
 
 
 class OffsetAlign(nn.Module):
-    """
-    Lightweight learned alignment. Offset head is zero-initialized, therefore it
-    starts from ordinary bilinear alignment and learns only when detection loss asks.
-    """
     def __init__(self, dim=256, hidden=64, max_offset_px=2.0):
         super().__init__()
         self.pre = nn.Sequential(
@@ -150,7 +133,6 @@ class OffsetAlign(nn.Module):
         up = F.interpolate(src, size=target.shape[-2:], mode="bilinear", align_corners=False)
         flow = torch.tanh(self.flow(self.pre(torch.cat([target, up], dim=1))))
         b, _, h, w = target.shape
-        # Flow is in target-pixel units, then converted to normalized grid coordinates.
         fx = flow[:, 0] * self.max_offset_px * (2.0 / max(w, 1))
         fy = flow[:, 1] * self.max_offset_px * (2.0 / max(h, 1))
         fgrid = torch.stack([fx, fy], dim=-1)
@@ -159,7 +141,6 @@ class OffsetAlign(nn.Module):
 
 
 class SemanticComplement(nn.Module):
-    """Inject only the aligned cross-scale difference, not dense concatenation."""
     def __init__(self, dim=256, align_hidden=64, init_scale=0.015):
         super().__init__()
         self.align = OffsetAlign(dim, align_hidden)
@@ -188,46 +169,6 @@ class SemanticComplement(nn.Module):
 
 
 class DetailConflictAwareSemanticComplement(SemanticComplement):
-    """
-    DCAR: Detail-Conflict-Aware Residual Routing.
-
-    Drop-in replacement for ONLY the P4->P3 SemanticComplement.
-
-    Learnable submodules are exactly the same as SemanticComplement:
-      - align
-      - delta
-      - gate
-      - per-channel LayerScale2d
-
-    Therefore DCAR adds ZERO trainable parameters relative to Full.
-
-    The extra routing is parameter-free and conservative:
-      1) align P4 semantic source to P3;
-      2) construct the SAME learned injection delta D used by Full;
-      3) estimate P3 detail anchor H = X - AvgPool3x3(X);
-      4) suppress semantic injection only where the ACTUAL injected D conflicts with H.
-
-    Important:
-      We deliberately do NOT use raw (aligned_source - target) for cosine,
-      because it contains a structural -target term and would create an
-      artificial negative correlation with target-derived detail.
-
-    Spatial conflict:
-        c_s = ReLU(-cos_c(D, H))    -> [B,1,H,W]
-
-    Channel conflict:
-        c_c = ReLU(-cos_hw(D, H))   -> [B,C,1,1]
-
-    Protection:
-        P = clamp((1-ls*c_s)*(1-lc*c_c), floor, 1)
-
-    Final:
-        Y = X + LayerScale( gate(X,S) * P * delta(X,S,|S-X|) )
-
-    Conflict routing is computed under no_grad. It modulates the residual path
-    but does not introduce a second optimization objective that could distort
-    the CFPE anchor.
-    """
     def __init__(
         self,
         dim=256,
@@ -252,23 +193,18 @@ class DetailConflictAwareSemanticComplement(SemanticComplement):
         self.last_dcar = {}
 
     def _protection(self, target, injected_delta):
-        # Routing criterion only; no extra gradient objective.
-        # Use the ACTUAL learned residual that will be injected.
         with torch.no_grad():
             x = target.float()
             r = injected_delta.float()
 
-            # Local detail anchor from the current post-CFPE/post-detail P3.
             h = x - F.avg_pool2d(x, kernel_size=3, stride=1, padding=1)
 
-            # Per-location cosine across channels.
             dot_s = (r * h).sum(dim=1, keepdim=True)
             nr_s = torch.sqrt((r * r).sum(dim=1, keepdim=True).clamp_min(self.eps))
             nh_s = torch.sqrt((h * h).sum(dim=1, keepdim=True).clamp_min(self.eps))
             cos_s = (dot_s / (nr_s * nh_s + self.eps)).clamp(-1.0, 1.0)
             c_s = F.relu(-cos_s)
 
-            # Per-channel cosine across spatial positions.
             dot_c = (r * h).sum(dim=(2, 3), keepdim=True)
             nr_c = torch.sqrt((r * r).sum(dim=(2, 3), keepdim=True).clamp_min(self.eps))
             nh_c = torch.sqrt((h * h).sum(dim=(2, 3), keepdim=True).clamp_min(self.eps))
@@ -297,11 +233,9 @@ class DetailConflictAwareSemanticComplement(SemanticComplement):
         src = self.align(source, target)
         diff = src - target
 
-        # Keep Full's learned delta and learned gate unchanged.
         d = self.delta(torch.cat([target, src, torch.abs(diff)], dim=1))
         g = self.gate(torch.cat([target, src], dim=1))
 
-        # Protect against conflict of the ACTUAL learned injection, not raw P4-P3.
         protect = self._protection(target, d)
         effective_gate = g * protect
 
@@ -319,7 +253,6 @@ class DetailConflictAwareSemanticComplement(SemanticComplement):
 
 
 class P4AdaptiveContext(nn.Module):
-    """P4 role: context, not another P3-style detail enhancer."""
     def __init__(self, dim=256, router_hidden=64, init_scale=0.02):
         super().__init__()
         self.local = nn.Sequential(
@@ -360,22 +293,6 @@ class P4AdaptiveContext(nn.Module):
 
 
 class CFPEFullDCARCore(nn.Module):
-    """
-    CFPE Full-DCAR
-
-    Inputs are the ORIGINAL CFPE/AIFI outputs before FPN/PAN:
-      P2 raw: [B, 96, 2H, 2W]
-      P3:     [B, D, H, W]
-      P4:     [B, D, H/2, W/2]
-      P5:     [B, D, H/4, W/4]
-
-    Order:
-      1) P4 adaptive context
-      2) P5 -> P4 semantic complement with learned alignment
-      3) P2 -> P3 detail reconstruction
-      4) P3 morphology support
-      5) restored P4 -> P3 semantic complement
-    """
     def __init__(
         self,
         p2_channels=96,
@@ -408,7 +325,6 @@ class CFPEFullDCARCore(nn.Module):
             eps=dcar_eps,
         )
 
-        # Apply configured alignment bound to both learned aligners.
         self.p5_to_p4.align.max_offset_px = float(max_offset_px)
         self.p4_to_p3.align.max_offset_px = float(max_offset_px)
         self.last_stats = {}

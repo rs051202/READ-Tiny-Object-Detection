@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)   
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -14,13 +15,6 @@ GLOBAL_CONFIG = defaultdict(dict)
 
      
 def register(dct :Any=GLOBAL_CONFIG, name=None, force=False): 
-    """
-        dct:  
-            if dct is Dict, register foo into dct as key-value pair
-            if dct is Clas, register as modules attibute 
-        force
-            whether force register.
-    """
     def decorator(foo):
         register_name = foo.__name__ if name is None else name  
         if not force:   
@@ -56,12 +50,6 @@ def register(dct :Any=GLOBAL_CONFIG, name=None, force=False):
 
 
 def extract_schema(module: type):
-    """
-    Args:
-        module (type),
-    Return:
-        Dict,   
-    """
     argspec = inspect.getfullargspec(module.__init__)
     arg_names = [arg for arg in argspec.args if arg != 'self']
     num_defualts = len(argspec.defaults) if argspec.defaults is not None else 0
@@ -91,8 +79,6 @@ def extract_schema(module: type):
  
  
 def create(type_or_name, global_cfg=GLOBAL_CONFIG, **kwargs):   
-    """   
-    """ 
     assert type(type_or_name) in (type, str), 'create should be modules or name.'
     
     name = type_or_name if isinstance(type_or_name, str) else type_or_name.__name__ 
@@ -107,14 +93,13 @@ def create(type_or_name, global_cfg=GLOBAL_CONFIG, **kwargs):
 
     if isinstance(cfg, dict) and 'type' in cfg:  
         _cfg: dict = global_cfg[cfg['type']]  
-        # clean args
         _keys = [k for k in _cfg.keys() if not k.startswith('_')]
         for _arg in _keys:    
             del _cfg[_arg]     
-        _cfg.update(_cfg['_kwargs']) # restore default args
-        _cfg.update(cfg) # load config args     
-        _cfg.update(kwargs) # TODO recive extra kwargs   
-        name = _cfg.pop('type') # pop extra key `type` (from cfg)
+        _cfg.update(_cfg['_kwargs'])
+        _cfg.update(cfg)
+        _cfg.update(kwargs)
+        name = _cfg.pop('type')
 
         return create(name, global_cfg) 
 
@@ -122,14 +107,12 @@ def create(type_or_name, global_cfg=GLOBAL_CONFIG, **kwargs):
     module_kwargs = {}
     module_kwargs.update(cfg) 
 
-    # shared var
     for k in cfg['_share']:
         if k in global_cfg:
             module_kwargs[k] = global_cfg[k]
         else:   
             module_kwargs[k] = cfg[k]   
  
-    # inject  
     for k in cfg['_inject']:    
         _k = cfg[k]
   
@@ -155,26 +138,19 @@ def create(type_or_name, global_cfg=GLOBAL_CONFIG, **kwargs):
             if _type not in global_cfg:   
                 raise ValueError(f'Missing {_type} in inspect stage.')
 
-            # TODO
             _cfg: dict = global_cfg[_type]
-            # clean args
             _keys = [k for k in _cfg.keys() if not k.startswith('_')]    
             for _arg in _keys:   
                 del _cfg[_arg]
-            _cfg.update(_cfg['_kwargs']) # restore default values
-            _cfg.update(_k) # load config args     
-            name = _cfg.pop('type') # pop extra key (`type` from _k)
+            _cfg.update(_cfg['_kwargs'])
+            _cfg.update(_k)
+            name = _cfg.pop('type')
             module_kwargs[k] = create(name, global_cfg) 
 
         else:
             raise ValueError(f'Inject does not support {_k}') 
 
-    # TODO hard code
     module_kwargs = {k: v for k, v in module_kwargs.items() if not k.startswith('_')}     
 
-    # TODO for **kwargs 
-    # extra_args = set(module_kwargs.keys()) - set(arg_names)
-    # if len(extra_args) > 0:  
-    #     raise RuntimeError(f'Error: unknown args {extra_args} for {module}') 
     
     return module(**module_kwargs)   

@@ -1,19 +1,3 @@
-"""
-GEAR 解码器: GEARDFINETransformer / GEARTransformerDecoder / GEARDecoderLayer
-=====================================================================================
-非破坏式: 不修改 engine/deim/dfine_decoder.py。
-
-- GEARDecoderLayer: 基类逐行拷贝的 forward, 两处新增 ——
-    自注意力: attn_mask 并入 G 臂几何偏置(零初始化, step-0 严格等价);
-    交叉注意力: 换成 GEARDeformableAttention(4 层级 + P2 沉睡偏置)。
-- GEARTransformerDecoder: value 构造前把 P2 令牌(证据门控)拼为第 4 层级;
-    其余(FDR/LQE/逐层精炼)与基类逐行一致。query 选拔路径不碰 P2。
-- GEARDFINETransformer: forward 拷贝基类, 走 deim.py 的 uerd_pack 接口取 P2+E;
-    监督端用原版 DEIMCriterion(配置里不换 criterion)。
-
-step-0 契约: G 臂逐位等价(γ·MLP 零初始化); E 臂近似等价(P2 层级 logits
-初始 -6, 注意力质量 ~0.1%)。
-"""
 
 from __future__ import annotations
 
@@ -34,7 +18,6 @@ __all__ = ['GEARDFINETransformer']
 
 
 class GEARDecoderLayer(TransformerDecoderLayer):
-    """TransformerDecoderLayer + G臂(自注意力几何偏置) + E臂(4层级交叉注意力)."""
 
     def __init__(self, d_model=256, n_head=8, dim_feedforward=1024, dropout=0.,
                  activation='relu', n_levels=4, n_points=4,
@@ -46,7 +29,6 @@ class GEARDecoderLayer(TransformerDecoderLayer):
                          layer_scale=layer_scale)
         d_eff = d_model if layer_scale is None else round(layer_scale * d_model)
         if use_evalue:
-            # E 臂: 换成带 P2 沉睡偏置的 4 层级可变形注意力
             self.cross_attn = GEARDeformableAttention(
                 d_eff, n_head, n_levels, n_points, method=cross_attn_method,
                 level_bias_init=level_bias_init)
@@ -54,12 +36,11 @@ class GEARDecoderLayer(TransformerDecoderLayer):
 
     def forward(self, target, reference_points, value, spatial_shapes,
                 attn_mask=None, query_pos_embed=None):
-        # ---- 自注意力 (+ G 臂几何偏置) ----
         q = k = self.with_pos_embed(target, query_pos_embed)
         sa_mask = attn_mask
         if self.geo is not None:
-            boxes = reference_points[:, :, 0, :]            # [B,L,4] 已 detach
-            geo = self.geo(boxes, dtype=q.dtype)            # [B*nhead,L,L]
+            boxes = reference_points[:, :, 0, :]
+            geo = self.geo(boxes, dtype=q.dtype)
             if attn_mask is not None:
                 am = attn_mask.unsqueeze(0) if attn_mask.dim() == 2 else attn_mask
                 if attn_mask.dtype == torch.bool:
@@ -71,13 +52,11 @@ class GEARDecoderLayer(TransformerDecoderLayer):
         target = target + self.dropout1(target2)
         target = self.norm1(target)
 
-        # ---- 交叉注意力 (E 臂在 cross_attn 内部) ----
         target2 = self.cross_attn(
             self.with_pos_embed(target, query_pos_embed),
             reference_points, value, spatial_shapes)
         target = self.gateway(target, self.dropout2(target2))
 
-        # ---- FFN ----
         target2 = self.forward_ffn(target)
         target = target + self.dropout4(target2)
         target = self.norm3(target.clamp(min=-65504, max=65504))
@@ -85,7 +64,6 @@ class GEARDecoderLayer(TransformerDecoderLayer):
 
 
 class GEARTransformerDecoder(TransformerDecoder):
-    """TransformerDecoder + E臂 value 扩展. 原逻辑逐行保留."""
 
     def __init__(self, hidden_dim, decoder_layer, decoder_layer_wide, num_layers,
                  num_head, reg_max, reg_scale, up, eval_idx=-1, layer_scale=2,
@@ -93,7 +71,7 @@ class GEARTransformerDecoder(TransformerDecoder):
         super().__init__(hidden_dim, decoder_layer, decoder_layer_wide, num_layers,
                          num_head, reg_max, reg_scale, up, eval_idx, layer_scale,
                          act=act)
-        self.adapter = adapter                  # None = E 臂关闭(3层级)
+        self.adapter = adapter
         self.print_contract = bool(print_contract)
         self._contract_printed = False
 
@@ -144,7 +122,6 @@ class GEARTransformerDecoder(TransformerDecoder):
         output = target
         output_detach = pred_corners_undetach = 0
 
-        # ---- E 臂: P2 证据门控令牌 拼为 value 第 4 层级 ----
         if self.adapter is not None:
             if p2_pack is None or p2_pack[0] is None:
                 raise RuntimeError(
@@ -217,14 +194,6 @@ class GEARTransformerDecoder(TransformerDecoder):
 
 @register()
 class GEARDFINETransformer(DFINETransformer):
-    """DFINETransformer + GEAR(几何-证据感知可靠解码).
-
-    - accepts_uerd_pack=True: 经 deim.py 透传取 P2 + SERA 证据;
-    - E 臂: 解码器 value 扩到 4 层级(P2 沉睡接入), query 选拔不变;
-    - G 臂: query 自注意力几何偏置(零初始化);
-    - criterion 用原版 DEIMCriterion, 监督端零改动。
-    消融: gear_use_evalue / gear_use_geo 两开关(仅E / 仅G / 全量)。
-    """
     __share__ = ['num_classes', 'eval_spatial_size']
     accepts_uerd_pack = True
 
@@ -255,7 +224,6 @@ class GEARDFINETransformer(DFINETransformer):
                  reg_scale=4.,
                  layer_scale=1,
                  mlp_act='relu',
-                 # ---- GEAR 专属 ----
                  gear_use_evalue=True,
                  gear_use_geo=True,
                  gear_p2_points=6,

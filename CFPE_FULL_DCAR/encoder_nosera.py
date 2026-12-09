@@ -12,16 +12,6 @@ from CFPE_FULL_DCAR.corefix import CFPECoreFix
 
 @register()
 class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
-    """
-    Accuracy-first DCAR experiment:
-      SERA -> AIFI / [CFPE + true Q-PE + FCG] -> Full V3R with DCAR(P4->P3) -> FPN/PAN
-
-    - Original CFPE remains.
-    - Original WaveletHFGate remains.
-    - Q-PE is injected into the discovered actual query projection by hooks.
-    - Factorized coherence is only a small complementary residual.
-    - V3R is identical to the current GPU1 experiment.
-    """
     def __init__(
         self,
         in_channels=[512, 1024, 2048],
@@ -56,7 +46,6 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
         emit_uerd_pack=False,
         wsgd_alloc_gate=False,
 
-        # V3R: keep identical to GPU1 reference.
         v3r_enabled=True,
         v3r_p2_scale=0.025,
         v3r_morph_scale=0.020,
@@ -67,13 +56,11 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
         v3r_align_hidden=64,
         v3r_max_offset_px=2.0,
 
-        # DCAR: ONLY P4->P3 routing changes. Parameter-free.
         dcar_spatial_lambda=0.50,
         dcar_channel_lambda=0.25,
         dcar_protect_floor=0.35,
         dcar_eps=1e-6,
 
-        # CoreFix.
         corefix_enabled=True,
         qpe_p3_init=0.10,
         qpe_p4_init=0.08,
@@ -145,8 +132,6 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
             dcar_eps=dcar_eps,
         )
 
-        # Strict discovery happens here. If this cannot identify true Q/QK/QKV,
-        # model construction stops before any training.
         self.corefix = CFPECoreFix(
             self.cfpe_encoders,
             dim=hidden_dim,
@@ -191,7 +176,6 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
                 e5 = F.interpolate(F.avg_pool2d(Ef, 4), size=Ef.shape[-2:], mode='nearest')
                 self._wise_cond = (F.relu(e4 - e5).detach(), e5.detach())
 
-        # Original AIFI.
         if self.num_encoder_layers > 0:
             for i, enc_ind in enumerate(self.use_encoder_idx):
                 h, w = proj_feats[enc_ind].shape[2:]
@@ -207,7 +191,6 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
                     -1, self.hidden_dim, h, w
                 ).contiguous()
 
-        # Original CFPE + TRUE query PE + factorized coherence correction.
         if self.use_cfpe:
             for i, lvl in enumerate(self.cfpe_levels):
                 h, w = proj_feats[lvl].shape[2:]
@@ -233,7 +216,6 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
                     -1, self.hidden_dim, h, w
                 ).contiguous()
 
-        # Same V3R as GPU1 run.
         if self.v3r_enabled:
             if p2 is None:
                 raise RuntimeError("V3R requires raw P2.")
@@ -254,7 +236,6 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
             )
             self._contract_printed = True
 
-        # Original FPN.
         inner_outs = [proj_feats[-1]]
         for idx in range(len(self.in_channels) - 1, 0, -1):
             feat_heigh = inner_outs[0]
@@ -273,7 +254,6 @@ class CFPEFullDCARNoSERAEncoder(HybridEncoder_SFP):
             inner_out = self.fpn_blocks[len(self.in_channels) - 1 - idx](fused)
             inner_outs.insert(0, inner_out)
 
-        # Original PAN.
         outs = [inner_outs[0]]
         for idx in range(len(self.in_channels) - 1):
             feat_low = outs[-1]

@@ -1,9 +1,9 @@
+# Modified for the READ release.
 """   
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
 """  
     
-# from ._dataset import DetDataset
 from .afss_dataset import AFSSDataset
 from .coco_dataset import CocoDetection  
 from .multimodal_coco_dataset import MultimodalCocoDetection     

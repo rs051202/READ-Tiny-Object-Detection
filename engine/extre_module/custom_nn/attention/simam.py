@@ -47,12 +47,3 @@ if __name__ == '__main__':
 
     outputs = module(inputs)
     print(GREEN + f'inputs.size:{inputs.size()} outputs.size:{outputs.size()}' + RESET)
-
-    # 这个模块完全没参数，测不了
-    # print(ORANGE)     
-    # flops, macs, _ = calculate_flops(model=module,     
-    #                                  input_shape=(batch_size, channel, height, width),
-    #                                  output_as_string=True,
-    #                                  output_precision=4,
-    #                                  print_detailed=True)     
-    # print(RESET)   

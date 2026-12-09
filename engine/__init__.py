@@ -1,8 +1,8 @@
+# Modified for the READ release.
 """ 
 Copyright (c) 2024 The DEIM Authors. All Rights Reserved.     
 """  
 
-# for register purpose   
 from . import optim
 from . import data
 from . import deim

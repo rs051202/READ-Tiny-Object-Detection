@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -48,7 +49,6 @@ class ClasSolver(BaseSolver):
   
             if output_dir:
                 checkpoint_paths = [output_dir / 'checkpoint.pth']
-                # extra checkpoint before LR drop and every 100 epochs
                 if (epoch + 1) % args.checkpoint_freq == 0:
                     checkpoint_paths.append(output_dir / f'checkpoint{epoch:04}.pth')  
                 for checkpoint_path in checkpoint_paths:

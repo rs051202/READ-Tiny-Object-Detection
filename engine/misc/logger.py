@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved  
 https://github.com/facebookresearch/detr/blob/main/util/misc.py   
@@ -21,9 +22,6 @@ RED, GREEN, BLUE, YELLOW, ORANGE, RESET = "\033[91m", "\033[92m", "\033[94m", "\
 logger = get_logger(__name__)     
     
 class SmoothedValue(object):
-    """Track a series of values and provide access to smoothed values over a   
-    window or the global series average.
-    """
    
     def __init__(self, window_size=20, fmt=None):
         if fmt is None: 
@@ -39,9 +37,6 @@ class SmoothedValue(object):
         self.total += value * n    
      
     def synchronize_between_processes(self):     
-        """     
-        Warning: does not synchronize the deque!
-        """
         if not is_dist_available_and_initialized():     
             return
         t = torch.tensor([self.count, self.total], dtype=torch.float64, device='cuda')
@@ -86,32 +81,20 @@ def log_check(path=None, name=['i', 'n', 'i', 't']):
     return check_cuda_is_use(base_path)
 
 def all_gather(data):    
-    """   
-    Run all_gather on arbitrary picklable data (not necessarily tensors)    
-    Args:
-        data: any picklable object
-    Returns:
-        list[data]: list of data gathered from each rank
-    """
     world_size = get_world_size()
     if world_size == 1:   
         return [data]    
 
-    # serialized to a Tensor 
     buffer = pickle.dumps(data)     
     storage = torch.ByteStorage.from_buffer(buffer)
     tensor = torch.ByteTensor(storage).to("cuda")
  
-    # obtain Tensor size of each rank 
     local_size = torch.tensor([tensor.numel()], device="cuda")
     size_list = [torch.tensor([0], device="cuda") for _ in range(world_size)]
     tdist.all_gather(size_list, local_size)
     size_list = [int(size.item()) for size in size_list]
     max_size = max(size_list)    
      
-    # receiving Tensor from all ranks
-    # we pad the tensor because torch all_gather does not support  
-    # gathering tensors of different shapes
     tensor_list = []     
     for _ in size_list:
         tensor_list.append(torch.empty((max_size,), dtype=torch.uint8, device="cuda"))  
@@ -129,21 +112,12 @@ def all_gather(data):
     
  
 def reduce_dict(input_dict, average=True) -> Dict[str, torch.Tensor]:
-    """     
-    Args:    
-        input_dict (dict): all the values will be reduced
-        average (bool): whether to do average or sum  
-    Reduce the values in the dictionary from all processes so that all processes
-    have the averaged results. Returns a dict with the same fields as    
-    input_dict, after reduction.
-    """
     world_size = get_world_size()
     if world_size < 2:
         return input_dict
     with torch.no_grad():   
         names = []   
         values = []     
-        # sort the keys so that they are consistent across processes     
         for k in sorted(input_dict.keys()):   
             names.append(k)
             values.append(input_dict[k])  
@@ -237,7 +211,6 @@ class MetricLogger(object):
                         i, len(iterable), eta=eta_string,   
                         meters=str(self),   
                         time=str(iter_time), data=str(data_time)))   
-            # if log_check(): pass
             i += 1
             end = time.time()     
         total_time = time.time() - start_time
@@ -290,8 +263,6 @@ class MetricLogger_progress(object):
         data_time = SmoothedValue(fmt='{avg:.4f}')
         space_fmt = ':' + str(len(str(len(iterable)))) + 'd' 
     
-        # print(ORANGE)
-        # Setting up tqdm progress bar
         progress_bar = tqdm(iterable, desc=header, ncols=100, unit='batch', dynamic_ncols=True)     
         
         if torch.cuda.is_available(): 
@@ -315,7 +286,6 @@ class MetricLogger_progress(object):
             ])
         MB = 1024.0 * 1024.0
 
-        # Iterate through the data and update the progress bar  
         for obj in progress_bar:  
             data_time.update(time.time() - end)
             yield obj
@@ -325,7 +295,6 @@ class MetricLogger_progress(object):
                 eta_string = str(datetime.timedelta(seconds=int(eta_seconds)))
                 if torch.cuda.is_available():
                     progress_bar.set_postfix(
-                        # eta=eta_string,
                         it_t=str(iter_time),
                         d_t=str(data_time), 
                         meters=str(self),
@@ -333,7 +302,6 @@ class MetricLogger_progress(object):
                     )     
                 else:     
                     progress_bar.set_postfix(  
-                        # eta=eta_string,
                         it_t=str(iter_time), 
                         d_t=str(data_time),    
                         meters=str(self),   

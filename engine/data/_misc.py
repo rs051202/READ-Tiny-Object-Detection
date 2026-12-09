@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """     
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -37,14 +38,6 @@ else:
     
    
 def convert_to_tv_tensor(tensor: Tensor, key: str, box_format='xyxy', spatial_size=None) -> Tensor:     
-    """
-    Args:    
-        tensor (Tensor): input tensor
-        key (str): transform to key 
- 
-    Return:   
-        Dict[str, TV_Tensor]   
-    """
     assert key in ('boxes', 'masks', ), "Only support 'boxes' and 'masks'"  
 
     if key == 'boxes':

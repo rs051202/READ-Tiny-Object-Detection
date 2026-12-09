@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved 
 https://github.com/facebookresearch/detr/blob/main/util/box_ops.py
@@ -29,11 +30,11 @@ def box_iou(boxes1: Tensor, boxes2: Tensor):
     area1 = box_area(boxes1)
     area2 = box_area(boxes2)
 
-    lt = torch.max(boxes1[:, None, :2], boxes2[:, :2])  # [N,M,2]
-    rb = torch.min(boxes1[:, None, 2:], boxes2[:, 2:])  # [N,M,2]   
+    lt = torch.max(boxes1[:, None, :2], boxes2[:, :2])
+    rb = torch.min(boxes1[:, None, 2:], boxes2[:, 2:])
  
-    wh = (rb - lt).clamp(min=0)  # [N,M,2] 
-    inter = wh[:, :, 0] * wh[:, :, 1]  # [N,M]
+    wh = (rb - lt).clamp(min=0)
+    inter = wh[:, :, 0] * wh[:, :, 1]
 
     union = area1[:, None] + area2 - inter
 
@@ -41,47 +42,26 @@ def box_iou(boxes1: Tensor, boxes2: Tensor):
     return iou, union 
  
 def shrink_boxes(boxes, ratio=1.5): 
-    """     
-    按比例缩小边界框（保持中心点不变）
-    
-    Args:
-        boxes (torch.Tensor | np.ndarray): 边界框坐标，形状为 [n, 4]，格式为 (x1, y1, x2, y2)
-        ratio (float): 缩放比例，默认 0.7 表示缩小到原来的 70%   
-    
-    Returns:
-        torch.Tensor | np.ndarray: 缩小后的边界框，形状为 [n, 4]，格式为 (x1, y1, x2, y2)  
- 
-    Example:
-        >>> boxes = torch.tensor([[10, 20, 50, 60], [100, 100, 200, 200]])
-        >>> shrunk = shrink_boxes(boxes, ratio=0.5)    
-        >>> print(shrunk)
-        tensor([[ 20.,  30.,  40.,  50.],
-                [125., 125., 175., 175.]])  
-    """  
     assert boxes.shape[-1] == 4, f"Expected last dimension to be 4, but got shape {boxes.shape}"
     
-    # 计算中心点坐标 
-    cx = (boxes[..., 0] + boxes[..., 2]) / 2  # x center
-    cy = (boxes[..., 1] + boxes[..., 3]) / 2  # y center 
+    cx = (boxes[..., 0] + boxes[..., 2]) / 2
+    cy = (boxes[..., 1] + boxes[..., 3]) / 2
  
-    # 计算宽高   
-    w = boxes[..., 2] - boxes[..., 0]  # width
-    h = boxes[..., 3] - boxes[..., 1]  # height     
+    w = boxes[..., 2] - boxes[..., 0]
+    h = boxes[..., 3] - boxes[..., 1]
     
-    # 计算缩小后的宽高
     new_w = w * ratio   
     new_h = h * ratio
     
-    # 计算缩小后的边界框坐标（保持中心不变） 
     if isinstance(boxes, torch.Tensor):  
         shrunk_boxes = torch.empty_like(boxes)
     else: 
         shrunk_boxes = np.empty_like(boxes)     
     
-    shrunk_boxes[..., 0] = cx - new_w / 2  # x1    
-    shrunk_boxes[..., 1] = cy - new_h / 2  # y1    
-    shrunk_boxes[..., 2] = cx + new_w / 2  # x2    
-    shrunk_boxes[..., 3] = cy + new_h / 2  # y2    
+    shrunk_boxes[..., 0] = cx - new_w / 2
+    shrunk_boxes[..., 1] = cy - new_h / 2
+    shrunk_boxes[..., 2] = cx + new_w / 2
+    shrunk_boxes[..., 3] = cy + new_h / 2
     
     return shrunk_boxes
      
@@ -94,16 +74,12 @@ def generalized_box_iou(boxes1, boxes2):
     Returns a [N, M] pairwise matrix, where N = len(boxes1) 
     and M = len(boxes2)    
     """ 
-    # degenerate boxes gives inf / nan results  
-    # so do an early check
-    # assert (boxes1[:, 2:] >= boxes1[:, :2]).all()
-    # assert (boxes2[:, 2:] >= boxes2[:, :2]).all()
     iou, union = box_iou(boxes1, boxes2)   
   
     lt = torch.min(boxes1[:, None, :2], boxes2[:, :2])
     rb = torch.max(boxes1[:, None, 2:], boxes2[:, 2:])
      
-    wh = (rb - lt).clamp(min=0)  # [N,M,2]  
+    wh = (rb - lt).clamp(min=0)
     area = wh[:, :, 0] * wh[:, :, 1]
     
     return iou - (area - union) / area   
@@ -117,11 +93,6 @@ def generalized_box_inner_iou(boxes1, boxes2, ratio=2.0):
     Returns a [N, M] pairwise matrix, where N = len(boxes1)
     and M = len(boxes2)
     """     
-    # degenerate boxes gives inf / nan results
-    # so do an early check   
-    # assert (boxes1[:, 2:] >= boxes1[:, :2]).all()   
-    # assert (boxes2[:, 2:] >= boxes2[:, :2]).all()
-    # boxes1 = shrink_boxes(boxes1, ratio)
     boxes2 = shrink_boxes(boxes2, ratio)
     
     iou, union = box_iou(boxes1, boxes2)    
@@ -129,7 +100,7 @@ def generalized_box_inner_iou(boxes1, boxes2, ratio=2.0):
     lt = torch.min(boxes1[:, None, :2], boxes2[:, :2]) 
     rb = torch.max(boxes1[:, None, 2:], boxes2[:, 2:])  
 
-    wh = (rb - lt).clamp(min=0)  # [N,M,2]  
+    wh = (rb - lt).clamp(min=0)
     area = wh[:, :, 0] * wh[:, :, 1]   
 
     return iou - (area - union) / area
@@ -165,12 +136,6 @@ def bbox_iou_aligned_xyxy(
     scale: float=0.0,
     Lambda: float=1.3,     
 ) -> Tensor:     
-    """   
-    Compute aligned IoU variants between ``boxes1`` and ``boxes2`` in xyxy format.    
-     
-    ``boxes1`` and ``boxes2`` must both be tensors with shape [N, 4].  
-    The returned tensor has shape [N].  
-    """
     if boxes1.ndim != 2 or boxes2.ndim != 2 or boxes1.shape != boxes2.shape or boxes1.shape[-1] != 4:
         raise ValueError(f'boxes1/boxes2 must both be [N,4] with same shape, got {boxes1.shape=} and {boxes2.shape=}.')
   
@@ -262,12 +227,6 @@ def bbox_iou_aligned_xyxy(
 
    
 def masks_to_boxes(masks):
-    """Compute the bounding boxes around the provided masks
-  
-    The masks should be in format [N, H, W] where N is the number of masks, (H, W) are the spatial dimensions.    
-
-    Returns a [N, 4] tensors, with the boxes in xyxy format     
-    """
     if masks.numel() == 0:
         return torch.zeros((0, 4), device=masks.device)
 

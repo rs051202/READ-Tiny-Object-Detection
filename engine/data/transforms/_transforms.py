@@ -1,3 +1,4 @@
+# Modified for the READ release.
 """ 
 Copied from RT-DETR (https://github.com/lyuwenyu/RT-DETR)  
 Copyright(c) 2023 lyuwenyu. All Rights Reserved.
@@ -29,9 +30,6 @@ RandomPhotometricDistort = register()(T.RandomPhotometricDistort)
 RandomZoomOut = register()(T.RandomZoomOut)
 RandomHorizontalFlip = register()(T.RandomHorizontalFlip)  
 Resize = register()(T.Resize)    
-# ToImageTensor = register()(T.ToImageTensor) 
-# ConvertDtype = register()(T.ConvertDtype)     
-# PILToTensor = register()(T.PILToTensor) 
 SanitizeBoundingBoxes = register(name='SanitizeBoundingBoxes')(SanitizeBoundingBoxes)  
 RandomCrop = register()(T.RandomCrop) 
 Normalize = register()(T.Normalize) 
@@ -49,33 +47,6 @@ class EmptyTransform(T.Transform):
 
 @register()
 class ResizeLongestEdge(T.Transform):
-    """
-    将最长边缩放到指定大小，保持宽高比   
-    
-    支持:
-        - PIL.Image
-        - torch.Tensor     
-        - torchvision.tv_tensors (Image, Video, Mask, BoundingBoxes)
-    
-    Args:  
-        size (int): 最长边的目标尺寸  
-        interpolation (InterpolationMode): 插值模式，默认 BILINEAR    
-        max_size (int, optional): 最短边的最大值限制    
-        antialias (bool): 是否抗锯齿，默认 True    
- 
-    Examples:
-        >>> transform = ResizeLongestEdge(size=640)
-        >>> img = Image.new('RGB', (1920, 1080)) 
-        >>> out = transform(img)     
-        >>> print(out.size)  # (640, 360)    
-        
-        >>> # 配合其他变换   
-        >>> transform = T.Compose([
-        ...     ResizeLongestEdge(640), 
-        ...     T.ConvertImageDtype(torch.float32),
-        ...     T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-        ... ])     
-    """
   
     _transformed_types = (  
         PIL.Image.Image, 
@@ -99,17 +70,11 @@ class ResizeLongestEdge(T.Transform):
         self.antialias = antialias
    
     def _get_spatial_size(self, inpt: Any) -> Tuple[int, int]:    
-        """
-        获取空间尺寸 (height, width)
-        兼容多版本 torchvision  
-        """
-        # 尝试使用 torchvision 的函数  
         if hasattr(F, 'get_size'):     
             return F.get_size(inpt)  
         elif hasattr(F, 'get_spatial_size'):
             return F.get_spatial_size(inpt)   
     
-        # 手动处理   
         if isinstance(inpt, PIL.Image.Image):   
             w, h = inpt.size     
             return (h, w)
@@ -121,20 +86,15 @@ class ResizeLongestEdge(T.Transform):
             raise TypeError(f"Cannot get spatial size from {type(inpt)}")    
     
     def _get_params(self, flat_inputs: List[Any]) -> Dict[str, Any]:
-        """计算缩放后的尺寸"""
         orig_h, orig_w = self._get_spatial_size(flat_inputs[0])
  
-        # 找到最长边   
         longest_edge = max(orig_h, orig_w)   
         
-        # 计算缩放比例
         scale = self.size / longest_edge
         
-        # 计算新尺寸
         new_h = int(orig_h * scale)
         new_w = int(orig_w * scale)     
         
-        # 如果设置了 max_size，限制最短边
         if self.max_size is not None:  
             shortest_edge = min(new_h, new_w)
             if shortest_edge > self.max_size:
@@ -148,19 +108,15 @@ class ResizeLongestEdge(T.Transform):
         }
   
     def _transform(self, inpt: Any, params: Dict[str, Any]) -> Any: 
-        """应用缩放变换"""   
         size = params['size']
         
-        # 对不同类型使用不同的插值模式     
         if isinstance(inpt, (BoundingBoxes, Mask)):   
-            # BoundingBoxes 和 Mask 使用最近邻插值
             return F.resize(     
                 inpt,
                 size=size,  
                 interpolation=InterpolationMode.NEAREST
             )
         else:   
-            # 图像使用指定的插值模式
             return F.resize(
                 inpt,     
                 size=size,

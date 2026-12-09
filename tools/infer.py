@@ -8,7 +8,7 @@ from PIL import Image
 import torch
 from torchvision.transforms import ToTensor
 
-import GEAR.decoder  # Register the READ decoder.
+import GEAR.decoder
 from engine.core import YAMLConfig
 
 
