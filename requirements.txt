@@ -1,0 +1,19 @@
+# Install PyTorch 2.4.1 and torchvision 0.19.1 for your platform first.
+numpy>=1.26,<3
+Pillow
+PyYAML
+scipy
+opencv-python
+matplotlib
+seaborn
+tqdm
+rich
+prettytable
+psutil
+defusedxml
+tensorboard
+calflops
+transformers==4.46.3
+thop
+faster-coco-eval>=1.6.5
+tidecv

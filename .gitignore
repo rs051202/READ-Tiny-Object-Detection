@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+/data/
+/outputs/
+/weights/
+*.pth
+*.pt
+*.pyd
+*.so
+pycocoeval/pycocoeval/_mask.c

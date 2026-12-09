@@ -1,0 +1,101 @@
+__include__:
+- visdrone_baseline.yml
+output_dir: ./outputs/visdrone_baseline_rcer_dcar_nosera
+DEIM:
+  encoder: CFPEFullDCARNoSERAEncoder
+  decoder: DFINETransformer
+HGNetv2:
+  return_idx:
+  - 0
+  - 1
+  - 2
+  - 3
+HybridEncoder_SFP:
+  in_channels:
+  - 384
+  - 768
+  - 1536
+  feat_strides:
+  - 8
+  - 16
+  - 32
+  hidden_dim: 256
+  use_encoder_idx:
+  - 2
+  num_encoder_layers: 1
+  nhead: 8
+  dim_feedforward: 1024
+  dropout: 0.0
+  enc_act: gelu
+  expansion: 1.0
+  depth_mult: 0.67
+  act: silu
+  use_wsgd: false
+  use_fdgf: false
+  use_cfpe: true
+  use_wdip: false
+  use_sera: false
+  emit_uerd_pack: false
+  cfpe_levels:
+  - 0
+  - 1
+  cfpe_ffn_dim: 256
+  wdip_p2_channels: 96
+  sera_alloc_mode: full
+  sera_tau: 1.0
+CFPEFullDCARNoSERAEncoder:
+  in_channels:
+  - 384
+  - 768
+  - 1536
+  feat_strides:
+  - 8
+  - 16
+  - 32
+  hidden_dim: 256
+  use_encoder_idx:
+  - 2
+  num_encoder_layers: 1
+  nhead: 8
+  dim_feedforward: 1024
+  dropout: 0.0
+  enc_act: gelu
+  expansion: 1.0
+  depth_mult: 0.67
+  act: silu
+  use_wsgd: false
+  use_fdgf: false
+  use_cfpe: true
+  use_wdip: false
+  use_sera: false
+  emit_uerd_pack: false
+  cfpe_levels:
+  - 0
+  - 1
+  cfpe_ffn_dim: 256
+  wdip_p2_channels: 96
+  sera_alloc_mode: full
+  sera_tau: 1.0
+  v3r_enabled: true
+  v3r_p2_scale: 0.025
+  v3r_morph_scale: 0.02
+  v3r_p4_context_scale: 0.02
+  v3r_p5_p4_scale: 0.015
+  v3r_p4_p3_scale: 0.015
+  v3r_router_hidden: 64
+  v3r_align_hidden: 64
+  v3r_max_offset_px: 2.0
+  dcar_spatial_lambda: 0.5
+  dcar_channel_lambda: 0.25
+  dcar_protect_floor: 0.35
+  dcar_eps: 1.0e-06
+  corefix_enabled: true
+  qpe_p3_init: 0.1
+  qpe_p4_init: 0.08
+  qpe_limit: 0.5
+  fcg_p3_scale: 0.015
+  fcg_p4_scale: 0.005
+  fcg_hidden: 64
+  fcg_win: 5
+  fcg_spatial_amp: 0.35
+  print_contract: true

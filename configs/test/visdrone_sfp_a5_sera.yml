@@ -1,0 +1,36 @@
+__include__: ['visdrone_baseline.yml']
+
+# SFP-DEIM 消融: 仅创新3 SERA (结构证据路由与分配, P2 -> P3/P4/P5)
+# 训练策略/数据增强/优化器/decoder 全部继承 visdrone_baseline.yml, 保证实验公平。
+# backbone 仅将本来就会计算的 stage1(P2, 96ch@stride4) 暴露给 encoder, 零额外开销。
+output_dir: ./outputs/visdrone_deim_m_sfp_a5_sera
+
+DEIM:
+  encoder: HybridEncoder_SFP
+
+HGNetv2:
+  return_idx: [0, 1, 2, 3]
+
+HybridEncoder_SFP:
+  # ---- 与 baseline HybridEncoder(M 尺度) 完全一致的骨架参数 ----
+  in_channels: [384, 768, 1536]
+  feat_strides: [8, 16, 32]
+  hidden_dim: 256
+  use_encoder_idx: [2]
+  num_encoder_layers: 1
+  nhead: 8
+  dim_feedforward: 1024
+  dropout: 0.
+  enc_act: 'gelu'
+  expansion: 1.0
+  depth_mult: 0.67
+  act: 'silu'
+  # ---- SFP 创新开关 ----
+  use_wsgd: False
+  use_fdgf: False
+  use_cfpe: False
+  use_wdip: False
+  use_sera: True       # 创新3 SERA: 零参数持续性先验 + 可学习修正的跨尺度证据分配
+  wdip_p2_channels: 96
+  sera_alloc_mode: 'full'   # full / prior / learned (消融用)
+  sera_tau: 1.0
