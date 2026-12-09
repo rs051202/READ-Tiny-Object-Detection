@@ -15,11 +15,11 @@ python -m pip install -r requirements.txt ./pycocoeval
 python -m tools.infer path/to/image.jpg --checkpoint weights/READ-VisDrone2019-DET-best-stg2.pth
 ```
 
-For training and evaluation, download [VisDrone2019-DET](https://github.com/VisDrone/VisDrone-Dataset), convert the annotations with `tools/visdrone2coco.py`, and set the paths in `configs/test/visdrone2019.yml`.
+For training and evaluation, download [VisDrone2019-DET](https://github.com/VisDrone/VisDrone-Dataset), convert the annotations with `tools/visdrone2coco.py`, and set the paths in `configs/read_visdrone.yml`.
 
 ```bash
-python GEAR/train.py -c configs/test/visdrone_gear_full_20260802.yml --seed 0
-python GEAR/train.py -c configs/test/visdrone_gear_full_20260802.yml --test-only \
+python GEAR/train.py -c configs/read_visdrone.yml --seed 0
+python GEAR/train.py -c configs/read_visdrone.yml --test-only \
   --resume weights/READ-VisDrone2019-DET-best-stg2.pth
 ```
 

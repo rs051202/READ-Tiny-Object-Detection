@@ -16,7 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--config", type=Path, default=Path("configs/test/visdrone_gear_full_20260802.yml"))
+    parser.add_argument("--config", type=Path, default=Path("configs/read_visdrone.yml"))
     parser.add_argument("--output", type=Path, default=Path("predictions.json"))
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--threshold", type=float, default=0.3)
